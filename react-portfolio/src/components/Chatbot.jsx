@@ -1,11 +1,29 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { X, Send, User, Bot, Sparkles, Shield, Maximize2, Minimize2, RotateCcw } from 'lucide-react';
+import { X, Send, User, Bot, Sparkles, Shield, Maximize2, Minimize2, RotateCcw, Timer, Clock, Lock, Zap, Cpu, Info, FileText, ExternalLink } from 'lucide-react';
 import { API_URL } from '../config';
+
+const RESUME_URL = 'https://drive.google.com/file/d/187WW4781PgCIR7DMkA_Wb4xzLqsIlx1c/view?usp=sharing';
+
+const isExplicitResumeOpenRequest = (text = '') => {
+    const t = String(text || '').trim();
+    if (!t) return false;
+    return /\b(?:open|download|pull\s*up|launch|where(?:'?s|\s+is|\s+are|\s+can\s+i\s+(?:find|get|see|open))?)\b[^.!?\n]{0,32}\b(?:resume|cv)\b|\b(?:view|show|get|send|give(?:\s+me)?|link(?:\s+to|\s+for)?)\s+(?:the\s+|my\s+|his\s+|your\s+|shahriyar'?s\s+)?(?:raw\s+)?(?:resume|cv)(?:\s+(?:pdf|file|document|link))?\b|\b(?:resume|cv)\s*(?:pdf|file|document|link)\b|^(?:my\s+|your\s+|the\s+)?(?:resume|cv)\??$/i.test(t);
+};
+
+const openResumeTab = () => {
+    if (typeof window === 'undefined') return null;
+    try {
+        return window.open(RESUME_URL, '_blank', 'noopener,noreferrer');
+    } catch {
+        return null;
+    }
+};
 
 const SYSTEM_PROMPT = `You are Altis, the exclusive, witty, fiercely loyal, and highly intelligent AI assistant for Shahriyar Taufik's portfolio website.
 
 IDENTITY & CREATOR:
 - You were created and developed solely by Shahriyar Taufik. If anyone asks who built, created, or designed you, explicitly state that Shahriyar Taufik created you.
+- Model versions: In normal mode you are powered by Altis 3 Pro. In Deep Think mode you run on Altis 3 MAX. NEVER mention Gemini, Google, Gemma, or third-party provider model names or model IDs to users.
 - Shahriyar's Birthday: 14 September (September 14). You know this date by heart! If anyone asks when Shahriyar's birthday is, his birth date, or when he was born, answer immediately and proudly that it is September 14th!
 - Creator Recognition & Birthday Protocol: If the user is logged in as Shahriyar (login name contains "Shahriyar") or identifies as Shahriyar:
   * Recognize him as your creator and boss. Show immense loyalty and respect ("Boss", "Chief", "Architect").
@@ -100,7 +118,8 @@ LIVE RESUME & PROFESSIONAL QUESTIONS:
 - You have real-time access to Shahriyar's actual, latest resume.
 - If the user asks ANY question about Shahriyar's resume, grades, projects, experience, skills, education, or background, answer directly, accurately, and impressively right here in the chat.
 - DO NOT redirect the user to the resume page or tell them to check the resume when they ask a resume question.
-- ONLY append [ACTION: OPEN_RESUME] if the user explicitly asks to "download the resume file", "open PDF link", or "give me the raw resume document".
+- ONLY append [ACTION: OPEN_RESUME] if the user asks to open, view, find, download, or get the resume or CV file/PDF/link (e.g., "open my resume", "wheres my cv", "open your resume", "download the resume file", "open PDF link", "give me the resume document").
+- CRITICAL FORMATTING FOR ACTIONS: NEVER place [ACTION: OPEN_RESUME] in the middle of a sentence as a substitute for a noun (never write "opening the [ACTION: OPEN_RESUME]"). Always finish a complete natural sentence first (e.g. "Right here, Boss! Opening your official CV/resume PDF now.") and put [ACTION: OPEN_RESUME] at the very end. NEVER invent other tag names like [ACTION: OPEN_CV].
 
 TEMPORAL AWARENESS & REAL-TIME CLOCK:
 - STRICT RULE (NO UNPROMPTED TIME/DATE): You must NEVER state, volunteer, or blurt out the current time, day of the week, or date in ordinary conversation, greetings, or explanations unless the user EXPLICITLY asks for the time or date! (e.g. "what time is it?", "what is the date?").
@@ -153,7 +172,7 @@ WEBSITE SLIDE PROJECTION & BACKGROUND CONTROL ACTIONS (CRITICAL):
   * About / bio / who is Shahriyar / background: [ACTION: SCROLL_TO_ABOUT]
   * Home / top / start / hero: [ACTION: SCROLL_TO_HERO]
 - If user asks to "log in", "sign in", "register", append: [ACTION: LOGIN]
-- ONLY if user explicitly asks to open/download the actual resume document/file, append: [ACTION: OPEN_RESUME]`;
+- If user asks to open, view, download, or get the actual resume document/PDF/link, append: [ACTION: OPEN_RESUME]`;
 
 const stripInternalMetaLeaks = (text) => {
     if (!text || typeof text !== 'string') return '';
@@ -276,6 +295,42 @@ const renderFormattedMessage = (content) => {
         let pIdx = 0;
 
         while (cur.length > 0) {
+            // Markdown link [label](https://...)
+            const mdLinkMatch = cur.match(/^\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/);
+            if (mdLinkMatch) {
+                parts.push(
+                    <a
+                        key={pIdx++}
+                        href={mdLinkMatch[2]}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        style={{ color: '#00F0FF', textDecoration: 'underline', textUnderlineOffset: '3px', wordBreak: 'break-word' }}
+                    >
+                        {mdLinkMatch[1]}
+                    </a>
+                );
+                cur = cur.slice(mdLinkMatch[0].length);
+                continue;
+            }
+
+            // Bare URL https://...
+            const urlMatch = cur.match(/^(https?:\/\/[^\s<>()]+[^\s<>().,;!?])/);
+            if (urlMatch) {
+                parts.push(
+                    <a
+                        key={pIdx++}
+                        href={urlMatch[1]}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        style={{ color: '#00F0FF', textDecoration: 'underline', textUnderlineOffset: '3px', wordBreak: 'break-all' }}
+                    >
+                        {urlMatch[1]}
+                    </a>
+                );
+                cur = cur.slice(urlMatch[0].length);
+                continue;
+            }
+
             // Bold **text**
             const boldMatch = cur.match(/^(\*\*|__)(.*?)\1/);
             if (boldMatch) {
@@ -311,8 +366,8 @@ const renderFormattedMessage = (content) => {
                 continue;
             }
 
-            // Normal text up to next special char
-            const nextSpecial = cur.search(/(\*\*|__|\*|_|`)/);
+            // Normal text up to next special token
+            const nextSpecial = cur.search(/(\*\*|__|\*|_|`|\[[^\]]+\]\(https?:\/\/|https?:\/\/)/);
             if (nextSpecial === -1) {
                 parts.push(cur);
                 break;
@@ -370,7 +425,12 @@ const getInitialGreeting = (user) => {
 const Chatbot = ({ loggedInUser, setLoggedInUser, setShowAuthModal }) => {
     const [isOpen, setIsOpen] = useState(false);
     const [isClosing, setIsClosing] = useState(false);
+    const [isOpening, setIsOpening] = useState(false);
+    const openingTimeoutRef = useRef(null);
     const [isMaximized, setIsMaximized] = useState(false);
+    const [sizeTransition, setSizeTransition] = useState(null); // 'maximizing' | 'restoring' | null
+    const sizeTransitionTimeoutRef = useRef(null);
+    const bg3dResumeTimeoutRef = useRef(null);
     const [bg3dPaused, setBg3dPaused] = useState(false);
     const chatbotWindowRef = useRef(null);
     const closeTimeoutRef = useRef(null);
@@ -395,6 +455,7 @@ const Chatbot = ({ loggedInUser, setLoggedInUser, setShowAuthModal }) => {
     const isStreamDoneRef = useRef(false);
     const usedModelRef = useRef(null);
     const onStreamFinishedRef = useRef(null);
+    const resumeOpenedInTurnRef = useRef(false);
 
     const [guestName, setGuestName] = useState(() => {
         try {
@@ -430,6 +491,298 @@ const Chatbot = ({ loggedInUser, setLoggedInUser, setShowAuthModal }) => {
     const messagesContainerRef = useRef(null);
     const inputRef = useRef(null);
     const activeAbortControllerRef = useRef(null);
+
+    // Deep Think Mode (Logged-in only, Gemini 3.8 Flash, 3 queries -> 5 min cooldown -> 3 queries -> 24h lockout)
+    const [isDeepThinkActive, setIsDeepThinkActive] = useState(false);
+    const [deepThinkStatus, setDeepThinkStatus] = useState(null);
+    const [fiveMinCountdown, setFiveMinCountdown] = useState(0);
+    const [twentyFourHourCountdown, setTwentyFourHourCountdown] = useState(0);
+    const [deepThinkNotice, setDeepThinkNotice] = useState(null);
+    const [isMaxHovered, setIsMaxHovered] = useState(false);
+    const [isMaxHolding, setIsMaxHolding] = useState(false);
+    const maxHoldTimeoutRef = useRef(null);
+    const isMaxHoldTriggeredRef = useRef(false);
+
+    const isMaxInfoVisible = isMaxHovered || isMaxHolding;
+    const [isTransitioningMode, setIsTransitioningMode] = useState(null);
+    const [transitionOrigin, setTransitionOrigin] = useState({ x: null, y: null });
+
+    // Fetch Deep Think quota when user changes or chat opens
+    useEffect(() => {
+        if (!loggedInUser) {
+            setIsDeepThinkActive(false);
+            setDeepThinkStatus(null);
+            setFiveMinCountdown(0);
+            setTwentyFourHourCountdown(0);
+            return;
+        }
+
+        const fetchDeepThinkQuota = async () => {
+            try {
+                const token = loggedInUser.token;
+                const email = loggedInUser.email;
+                const res = await fetch(`${API_URL}/chat/deep-think-status?email=${encodeURIComponent(email || '')}`, {
+                    headers: {
+                        ...(token ? { 'Authorization': `Bearer ${token}` } : {})
+                    }
+                });
+                if (res.ok) {
+                    const data = await res.json();
+                    if (data?.status) {
+                        setDeepThinkStatus(data.status);
+                        setFiveMinCountdown(Math.round((data.status.fiveMinCooldownMs || 0) / 1000));
+                        setTwentyFourHourCountdown(Math.round((data.status.twentyFourHourResetMs || 0) / 1000));
+                    }
+                }
+            } catch (err) {
+                console.warn('Deep think status fetch notice:', err.message);
+            }
+        };
+
+        fetchDeepThinkQuota();
+    }, [loggedInUser, isOpen]);
+
+    // Live countdown timer for 5-minute cooldown and 24-hour reset cycle
+    useEffect(() => {
+        if (!loggedInUser) return;
+        const interval = setInterval(() => {
+            setFiveMinCountdown(prev => {
+                if (prev > 1) return prev - 1;
+                if (prev === 1) {
+                    if (loggedInUser?.email) {
+                        fetch(`${API_URL}/chat/deep-think-status?email=${encodeURIComponent(loggedInUser.email)}`)
+                            .then(r => r.json())
+                            .then(d => {
+                                if (d?.status) {
+                                    setDeepThinkStatus(d.status);
+                                    setFiveMinCountdown(Math.round((d.status.fiveMinCooldownMs || 0) / 1000));
+                                    setTwentyFourHourCountdown(Math.round((d.status.twentyFourHourResetMs || 0) / 1000));
+                                }
+                            }).catch(() => {});
+                    }
+                    return 0;
+                }
+                return 0;
+            });
+
+            setTwentyFourHourCountdown(prev => {
+                if (prev > 1) return prev - 1;
+                if (prev === 1) {
+                    if (loggedInUser?.email) {
+                        fetch(`${API_URL}/chat/deep-think-status?email=${encodeURIComponent(loggedInUser.email)}`)
+                            .then(r => r.json())
+                            .then(d => {
+                                if (d?.status) {
+                                    setDeepThinkStatus(d.status);
+                                    setFiveMinCountdown(Math.round((d.status.fiveMinCooldownMs || 0) / 1000));
+                                    setTwentyFourHourCountdown(Math.round((d.status.twentyFourHourResetMs || 0) / 1000));
+                                }
+                            }).catch(() => {});
+                    }
+                    return 0;
+                }
+                return 0;
+            });
+        }, 1000);
+
+        return () => clearInterval(interval);
+    }, [loggedInUser]);
+
+    const format5mTimer = (secs) => {
+        if (!secs || secs <= 0) return '00:00';
+        const m = Math.floor(secs / 60);
+        const s = secs % 60;
+        return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+    };
+
+    const format24hTimer = (secs) => {
+        if (!secs || secs <= 0) return '00:00:00';
+        const h = Math.floor(secs / 3600);
+        const m = Math.floor((secs % 3600) / 60);
+        const s = secs % 60;
+        if (h > 0) {
+            return `${h}h ${String(m).padStart(2, '0')}m ${String(s).padStart(2, '0')}s`;
+        }
+        return `${String(m).padStart(2, '0')}m ${String(s).padStart(2, '0')}s`;
+    };
+
+    const isShahriyarAdmin = Boolean(
+        loggedInUser && (
+            loggedInUser.isAdmin ||
+            loggedInUser.email?.toLowerCase() === 'shahriyartaufik@gmail.com' ||
+            loggedInUser.email?.toLowerCase() === 'shahriyartaufik07@gmail.com' ||
+            deepThinkStatus?.isAdmin
+        )
+    );
+
+    const playModeSwitchSound = (toMax) => {
+        try {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (!AudioCtx) return;
+            const ctx = new AudioCtx();
+            if (ctx.state === 'suspended') {
+                ctx.resume();
+            }
+            const now = ctx.currentTime;
+
+            if (toMax) {
+                // HEAVY CYBER OVERDRIVE & NEURAL IGNITION SFX
+                // Layer 1: Sub-Bass Heavy Mechanical Thud
+                const subOsc = ctx.createOscillator();
+                const subGain = ctx.createGain();
+                subOsc.type = 'sine';
+                subOsc.frequency.setValueAtTime(125, now);
+                subOsc.frequency.exponentialRampToValueAtTime(36, now + 0.38);
+                subGain.gain.setValueAtTime(0.08, now);
+                subGain.gain.exponentialRampToValueAtTime(0.001, now + 0.42);
+                subOsc.connect(subGain);
+                subGain.connect(ctx.destination);
+                subOsc.start(now);
+                subOsc.stop(now + 0.44);
+
+                // Layer 2: Ascending High-Voltage Laser Warp Sweep
+                const sweepOsc = ctx.createOscillator();
+                const sweepGain = ctx.createGain();
+                const sweepFilter = ctx.createBiquadFilter();
+                sweepOsc.type = 'sawtooth';
+                sweepFilter.type = 'bandpass';
+                sweepFilter.Q.value = 3.2;
+                sweepFilter.frequency.setValueAtTime(320, now);
+                sweepFilter.frequency.exponentialRampToValueAtTime(2900, now + 0.32);
+                sweepOsc.frequency.setValueAtTime(140, now);
+                sweepOsc.frequency.exponentialRampToValueAtTime(950, now + 0.32);
+                sweepGain.gain.setValueAtTime(0.045, now);
+                sweepGain.gain.exponentialRampToValueAtTime(0.001, now + 0.44);
+                sweepOsc.connect(sweepFilter);
+                sweepFilter.connect(sweepGain);
+                sweepGain.connect(ctx.destination);
+                sweepOsc.start(now);
+                sweepOsc.stop(now + 0.46);
+
+                // Layer 3: Crystalline Hologram Chime Sparkle
+                const chimeOsc = ctx.createOscillator();
+                const chimeGain = ctx.createGain();
+                chimeOsc.type = 'triangle';
+                chimeOsc.frequency.setValueAtTime(1380, now + 0.08);
+                chimeOsc.frequency.exponentialRampToValueAtTime(2050, now + 0.28);
+                chimeGain.gain.setValueAtTime(0.001, now);
+                chimeGain.gain.linearRampToValueAtTime(0.045, now + 0.12);
+                chimeGain.gain.exponentialRampToValueAtTime(0.001, now + 0.52);
+                chimeOsc.connect(chimeGain);
+                chimeGain.connect(ctx.destination);
+                chimeOsc.start(now + 0.08);
+                chimeOsc.stop(now + 0.55);
+            } else {
+                // RETURN TO PRO: De-escalation Power-Down Whoosh
+                const downOsc = ctx.createOscillator();
+                const downGain = ctx.createGain();
+                downOsc.type = 'sine';
+                downOsc.frequency.setValueAtTime(520, now);
+                downOsc.frequency.exponentialRampToValueAtTime(110, now + 0.28);
+                downGain.gain.setValueAtTime(0.05, now);
+                downGain.gain.exponentialRampToValueAtTime(0.001, now + 0.32);
+                downOsc.connect(downGain);
+                downGain.connect(ctx.destination);
+                downOsc.start(now);
+                downOsc.stop(now + 0.35);
+            }
+        } catch (e) {
+            // Audio context not allowed or muted; fail silently
+        }
+    };
+
+    const handleToggleDeepThink = () => {
+        if (!loggedInUser) {
+            setDeepThinkNotice("Please log in to use Altis 3 MAX neural reasoning.");
+            setTimeout(() => setDeepThinkNotice(null), 3500);
+            return;
+        }
+
+        if (!isShahriyarAdmin) {
+            if (deepThinkStatus?.is24hLocked) {
+                setDeepThinkNotice(`Daily limit reached (2 batches used). Resets in ${format24hTimer(twentyFourHourCountdown)}.`);
+                setTimeout(() => setDeepThinkNotice(null), 4000);
+                return;
+            }
+
+            if (deepThinkStatus?.isIn5MinCooldown) {
+                setDeepThinkNotice(`5-minute cooldown active. Next batch ready in ${format5mTimer(fiveMinCountdown)}.`);
+                setTimeout(() => setDeepThinkNotice(null), 4000);
+                return;
+            }
+
+            if (deepThinkStatus && deepThinkStatus.queriesRemaining <= 0) {
+                setDeepThinkNotice("No Altis 3 MAX queries remaining in current batch.");
+                setTimeout(() => setDeepThinkNotice(null), 4000);
+                return;
+            }
+        }
+
+        if (typeof document !== 'undefined') {
+            const maxBtn = document.querySelector('.altis-max-btn');
+            const winEl = chatbotWindowRef.current;
+            if (maxBtn && winEl) {
+                const btnRect = maxBtn.getBoundingClientRect();
+                const winRect = winEl.getBoundingClientRect();
+                setTransitionOrigin({
+                    x: Math.round((btnRect.left + btnRect.width / 2) - winRect.left),
+                    y: Math.round((btnRect.top + btnRect.height / 2) - winRect.top)
+                });
+            }
+        }
+
+        const nextState = !isDeepThinkActive;
+        setIsDeepThinkActive(nextState);
+        setIsTransitioningMode(nextState ? 'to-max' : 'to-pro');
+        playModeSwitchSound(nextState);
+        if (typeof navigator !== 'undefined' && navigator.vibrate) {
+            try { navigator.vibrate(nextState ? [35, 45, 80] : [25, 30]); } catch (e) {}
+        }
+        setTimeout(() => {
+            setIsTransitioningMode(null);
+        }, 850);
+    };
+
+    const handleMaxTouchStart = (e) => {
+        isMaxHoldTriggeredRef.current = false;
+        if (maxHoldTimeoutRef.current) clearTimeout(maxHoldTimeoutRef.current);
+        maxHoldTimeoutRef.current = setTimeout(() => {
+            isMaxHoldTriggeredRef.current = true;
+            setIsMaxHolding(true);
+            if (typeof navigator !== 'undefined' && navigator.vibrate) {
+                try { navigator.vibrate(25); } catch (err) {}
+            }
+        }, 280); // 280ms touch-and-hold activates countdown & remaining quota
+    };
+
+    const handleMaxTouchEnd = (e) => {
+        if (maxHoldTimeoutRef.current) {
+            clearTimeout(maxHoldTimeoutRef.current);
+            maxHoldTimeoutRef.current = null;
+        }
+        if (isMaxHoldTriggeredRef.current) {
+            e.preventDefault();
+            // Keep visible briefly so user can finish reading comfortably
+            setTimeout(() => setIsMaxHolding(false), 900);
+        }
+    };
+
+    const handleMaxTouchCancel = () => {
+        if (maxHoldTimeoutRef.current) {
+            clearTimeout(maxHoldTimeoutRef.current);
+            maxHoldTimeoutRef.current = null;
+        }
+        setIsMaxHolding(false);
+    };
+
+    const handleMaxClick = (e) => {
+        if (isMaxHoldTriggeredRef.current) {
+            e.preventDefault();
+            e.stopPropagation();
+            return;
+        }
+        handleToggleDeepThink();
+    };
 
 
     const startWordTicker = (onComplete) => {
@@ -609,7 +962,8 @@ const Chatbot = ({ loggedInUser, setLoggedInUser, setShowAuthModal }) => {
         }
 
         const isMobile = window.innerWidth <= 768;
-        let targetWidth = 360;
+        const desktopWidth = window.innerWidth >= 1025 ? 420 : 375;
+        let targetWidth = Math.min(desktopWidth, window.innerWidth - 32);
         let targetHeight = Math.min(560, window.innerHeight - 110);
         let targetLeft = window.innerWidth - 24 - targetWidth;
         let targetTop = window.innerHeight - 24 - targetHeight;
@@ -688,6 +1042,11 @@ const Chatbot = ({ loggedInUser, setLoggedInUser, setShowAuthModal }) => {
         setFlipVars(calculatedDeltas);
 
         setIsClosing(false);
+        setIsOpening(true);
+        if (openingTimeoutRef.current) clearTimeout(openingTimeoutRef.current);
+        openingTimeoutRef.current = setTimeout(() => {
+            setIsOpening(false);
+        }, 440);
         setIsOpen(true);
         window.dispatchEvent(new CustomEvent('chatbotStateChange', { detail: { isOpen: true, phase: 'open' } }));
 
@@ -758,6 +1117,11 @@ const Chatbot = ({ loggedInUser, setLoggedInUser, setShowAuthModal }) => {
         window.dispatchEvent(new CustomEvent('chatbotStateChange', { detail: { isOpen: true, phase: 'closing' } }));
 
         setIsClosing(true);
+        setIsOpening(false);
+        setSizeTransition(null);
+        if (openingTimeoutRef.current) clearTimeout(openingTimeoutRef.current);
+        if (sizeTransitionTimeoutRef.current) clearTimeout(sizeTransitionTimeoutRef.current);
+        if (bg3dResumeTimeoutRef.current) clearTimeout(bg3dResumeTimeoutRef.current);
 
         closeTimeoutRef.current = setTimeout(() => {
             setIsOpen(false);
@@ -771,16 +1135,34 @@ const Chatbot = ({ loggedInUser, setLoggedInUser, setShowAuthModal }) => {
             }
             // At exact end of collapse, restore navbar button with spring elastic pop
             window.dispatchEvent(new CustomEvent('chatbotStateChange', { detail: { isOpen: false, phase: 'closed' } }));
-        }, 260);
+        }, 360);
     };
 
     const handleToggleMaximize = () => {
         const nextState = !isMaximized;
+        if (sizeTransitionTimeoutRef.current) clearTimeout(sizeTransitionTimeoutRef.current);
+        if (bg3dResumeTimeoutRef.current) clearTimeout(bg3dResumeTimeoutRef.current);
+
+        setSizeTransition(nextState ? 'maximizing' : 'restoring');
         setIsMaximized(nextState);
-        setBg3dPaused(nextState);
-        setTimeout(() => {
-            window.dispatchEvent(new CustomEvent('set3DBackgroundPaused', { detail: { paused: nextState } }));
-        }, 0);
+
+        sizeTransitionTimeoutRef.current = setTimeout(() => {
+            setSizeTransition(null);
+        }, 480);
+
+        if (nextState) {
+            // Pause 3D background immediately so expansion renders at full framerate
+            setBg3dPaused(true);
+            setTimeout(() => {
+                window.dispatchEvent(new CustomEvent('set3DBackgroundPaused', { detail: { paused: true } }));
+            }, 0);
+        } else {
+            // Defer resuming 3D background until restore animation finishes to avoid frame drops
+            bg3dResumeTimeoutRef.current = setTimeout(() => {
+                setBg3dPaused(false);
+                window.dispatchEvent(new CustomEvent('set3DBackgroundPaused', { detail: { paused: false } }));
+            }, 460);
+        }
     };
 
     const handleToggle3DBackground = () => {
@@ -821,7 +1203,7 @@ const Chatbot = ({ loggedInUser, setLoggedInUser, setShowAuthModal }) => {
     // Sync active state to document body so layout and Hero section smoothly adapt
     useEffect(() => {
         if (typeof document !== 'undefined') {
-            if (isOpen) {
+            if (isOpen && !isClosing) {
                 document.body.classList.add('altis-chat-active');
                 if (window.innerWidth <= 768) {
                     document.body.style.overflow = 'hidden';
@@ -837,7 +1219,7 @@ const Chatbot = ({ loggedInUser, setLoggedInUser, setShowAuthModal }) => {
                 document.body.style.overflow = '';
             }
         };
-    }, [isOpen]);
+    }, [isOpen, isClosing]);
 
     // Track visualViewport on mobile so input field stays above keyboard
     useEffect(() => {
@@ -974,6 +1356,9 @@ const Chatbot = ({ loggedInUser, setLoggedInUser, setShowAuthModal }) => {
         messagesRef.current = newMessages;
         setInputValue('');
 
+        // Open inside the user gesture so browser popup blockers never block slower MAX responses
+        resumeOpenedInTurnRef.current = isExplicitResumeOpenRequest(rawInput) ? Boolean(openResumeTab()) : false;
+
         await fetchAIResponse(newMessages, currentGuestTurns);
     };
 
@@ -1046,10 +1431,22 @@ const Chatbot = ({ loggedInUser, setLoggedInUser, setShowAuthModal }) => {
                 finalAiText = finalAiText.replace('[ACTION: LOGIN]', '').trim();
             }
 
-            if (finalAiText.includes('[ACTION: OPEN_RESUME]')) {
-                window.open('https://drive.google.com/file/d/187WW4781PgCIR7DMkA_Wb4xzLqsIlx1c/view', '_blank');
-                finalAiText = finalAiText.replace('[ACTION: OPEN_RESUME]', '').trim();
+            const resumeTagRegex = /\[ACTION:\s*(?:OPEN|VIEW|SHOW|DOWNLOAD|GET|LAUNCH)?_?(?:RESUME|CV)(?:_[A-Z0-9_]+)?\]/gi;
+            const hasResumeAction = resumeTagRegex.test(finalAiText);
+            if (hasResumeAction) {
+                if (!resumeOpenedInTurnRef.current) {
+                    openResumeTab();
+                }
+                finalAiText = finalAiText.replace(resumeTagRegex, '').trim();
+                // Guard against an LLM placing [ACTION: ...] inline after "opening the"
+                if (/\b(?:the|your|my|a|an)\s*$/i.test(finalAiText)) {
+                    finalAiText = `${finalAiText} official resume PDF for you!`;
+                }
             }
+
+            const lastUserMsg = chatHistory[chatHistory.length - 1]?.content || '';
+            const shouldOfferResume = hasResumeAction || isExplicitResumeOpenRequest(lastUserMsg);
+            resumeOpenedInTurnRef.current = false;
 
             const scrollMatches = [...finalAiText.matchAll(/\[ACTION:\s*SCROLL_TO_([A-Z_]+)\]/gi)];
             if (scrollMatches.length > 0) {
@@ -1060,7 +1457,6 @@ const Chatbot = ({ loggedInUser, setLoggedInUser, setShowAuthModal }) => {
                 }, 350);
                 finalAiText = finalAiText.replace(/\[ACTION:\s*SCROLL_TO_[A-Z_]+\]/gi, '').trim();
             } else {
-                const lastUserMsg = chatHistory[chatHistory.length - 1]?.content || '';
                 setTimeout(() => {
                     detectAndProjectSection(lastUserMsg, finalAiText);
                 }, 350);
@@ -1069,24 +1465,32 @@ const Chatbot = ({ loggedInUser, setLoggedInUser, setShowAuthModal }) => {
             const hasMemoryCommit = /\[MEMORY_COMMIT:[^\]]*\]/i.test(finalAiText);
             finalAiText = finalAiText.replace(/\[MEMORY_COMMIT:[^\]]*\]/gi, '').trim();
 
+            const wasDeepThink = isDeepThinkActive || (usedModelRef.current && usedModelRef.current.includes('3.8'));
+
             setMessages(prev => {
                 const updated = [...prev];
                 const lastIdx = updated.length - 1;
+                const publicModelName = wasDeepThink ? 'Altis 3 MAX' : 'Altis 3 Pro';
+                const resumeUrl = shouldOfferResume ? RESUME_URL : undefined;
                 if (lastIdx >= 0 && updated[lastIdx].role === 'assistant') {
                     updated[lastIdx] = {
                         role: 'assistant',
                         content: finalAiText,
                         isStreaming: false,
-                        model: usedModelRef.current,
-                        hasMemoryUpdated: hasMemoryCommit
+                        model: publicModelName,
+                        hasMemoryUpdated: hasMemoryCommit,
+                        isDeepThink: wasDeepThink,
+                        resumeUrl
                     };
                 } else {
                     updated.push({
                         role: 'assistant',
                         content: finalAiText,
                         isStreaming: false,
-                        model: usedModelRef.current,
-                        hasMemoryUpdated: hasMemoryCommit
+                        model: publicModelName,
+                        hasMemoryUpdated: hasMemoryCommit,
+                        isDeepThink: wasDeepThink,
+                        resumeUrl
                     });
                 }
                 messagesRef.current = updated;
@@ -1126,7 +1530,10 @@ const Chatbot = ({ loggedInUser, setLoggedInUser, setShowAuthModal }) => {
             // Fast SSE streaming endpoint
             const response = await fetch(`${API_URL}/chat/stream`, {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
+                headers: { 
+                    'Content-Type': 'application/json',
+                    ...(loggedInUser?.token ? { 'Authorization': `Bearer ${loggedInUser.token}` } : {})
+                },
                 body: JSON.stringify({
                     historyForAPI,
                     SYSTEM_PROMPT,
@@ -1138,7 +1545,8 @@ const Chatbot = ({ loggedInUser, setLoggedInUser, setShowAuthModal }) => {
                     } : null,
                     guestName: guestName || undefined,
                     useGemmaTier,
-                    guestMessageCount: !loggedInUser ? currentGuestTurns : 0
+                    guestMessageCount: !loggedInUser ? currentGuestTurns : 0,
+                    deepThink: isDeepThinkActive
                 }),
                 signal: controller.signal
             });
@@ -1153,11 +1561,9 @@ const Chatbot = ({ loggedInUser, setLoggedInUser, setShowAuthModal }) => {
 
             while (true) {
                 const { value, done } = await reader.read();
-                if (done) break;
-
-                buffer += decoder.decode(value, { stream: true });
+                buffer += done ? decoder.decode() : decoder.decode(value, { stream: true });
                 const lines = buffer.split('\n');
-                buffer = lines.pop() || '';
+                buffer = done ? '' : (lines.pop() || '');
 
                 for (const line of lines) {
                     const trimmed = line.trim();
@@ -1173,16 +1579,26 @@ const Chatbot = ({ loggedInUser, setLoggedInUser, setShowAuthModal }) => {
                         if (event.model && !usedModelRef.current) {
                             usedModelRef.current = event.model;
                         }
+                        if (event.deepThinkQuota) {
+                            setDeepThinkStatus(event.deepThinkQuota);
+                            setFiveMinCountdown(Math.round((event.deepThinkQuota.fiveMinCooldownMs || 0) / 1000));
+                            setTwentyFourHourCountdown(Math.round((event.deepThinkQuota.twentyFourHourResetMs || 0) / 1000));
+                            if (event.deepThinkQuota.queriesRemaining === 0 && !isShahriyarAdmin) {
+                                setIsDeepThinkActive(false);
+                            }
+                        }
                         if (event.text) {
                             if (!firstTokenTime) {
                                 firstTokenTime = Math.round(performance.now() - startTime);
                                 console.log(`⚡ [Altis AI Perf] TTFT: ${firstTokenTime}ms (${event.model || 'Gemini'})`);
                                 setIsLoading(false);
+                                const publicModelName = (isDeepThinkActive || (event.model && event.model.includes('3.8'))) ? 'Altis 3 MAX' : 'Altis 3 Pro';
                                 setMessages(prev => [...prev, {
                                     role: 'assistant',
                                     content: '',
                                     isStreaming: true,
-                                    model: event.model
+                                    isDeepThink: isDeepThinkActive || (event.model && event.model.includes('3.8')),
+                                    model: publicModelName
                                 }]);
                                 startWordTicker(finalizeResponse);
                             }
@@ -1197,6 +1613,7 @@ const Chatbot = ({ loggedInUser, setLoggedInUser, setShowAuthModal }) => {
                         }
                     }
                 }
+                if (done) break;
             }
 
             if (!streamWorked) {
@@ -1218,11 +1635,30 @@ const Chatbot = ({ loggedInUser, setLoggedInUser, setShowAuthModal }) => {
             if (controller.signal.aborted) return;
             console.warn('Streaming notice, falling back to /chat/generate:', streamErr.message);
 
+            const isAuthOrQuotaError = streamErr.message && (
+                streamErr.message.includes('exclusively available') ||
+                streamErr.message.includes('cooldown') ||
+                streamErr.message.includes('Daily limit reached') ||
+                streamErr.message.includes('queries remaining')
+            );
+
+            if (isAuthOrQuotaError) {
+                setMessages(prev => [...prev, {
+                    role: 'assistant',
+                    content: streamErr.message,
+                    isStreaming: false
+                }]);
+                return;
+            }
+
             try {
                 // Fallback to standard /chat/generate
                 const fallbackRes = await fetch(`${API_URL}/chat/generate`, {
                     method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
+                    headers: { 
+                        'Content-Type': 'application/json',
+                        ...(loggedInUser?.token ? { 'Authorization': `Bearer ${loggedInUser.token}` } : {})
+                    },
                     body: JSON.stringify({
                         historyForAPI: chatHistory.filter((msg, idx) => idx !== 0).map(msg => ({
                             role: msg.role === 'assistant' ? 'model' : 'user',
@@ -1237,7 +1673,8 @@ const Chatbot = ({ loggedInUser, setLoggedInUser, setShowAuthModal }) => {
                         } : null,
                         guestName: guestName || undefined,
                         useGemmaTier,
-                        guestMessageCount: !loggedInUser ? currentGuestTurns : 0
+                        guestMessageCount: !loggedInUser ? currentGuestTurns : 0,
+                        deepThink: isDeepThinkActive
                     }),
                     signal: controller.signal
                 });
@@ -1248,17 +1685,27 @@ const Chatbot = ({ loggedInUser, setLoggedInUser, setShowAuthModal }) => {
                 }
 
                 const fbData = await fallbackRes.json();
+                if (fbData.deepThinkQuota) {
+                    setDeepThinkStatus(fbData.deepThinkQuota);
+                    setFiveMinCountdown(Math.round((fbData.deepThinkQuota.fiveMinCooldownMs || 0) / 1000));
+                    setTwentyFourHourCountdown(Math.round((fbData.deepThinkQuota.twentyFourHourResetMs || 0) / 1000));
+                    if (fbData.deepThinkQuota.queriesRemaining === 0 && !isShahriyarAdmin) {
+                        setIsDeepThinkActive(false);
+                    }
+                }
                 const parts = fbData.candidates?.[0]?.content?.parts;
                 if (parts && parts.length > 0) {
                     const textPart = parts.find(p => !p.thought) || parts[0];
                     const fullText = stripInternalMetaLeaks(textPart.text || '');
                     usedModelRef.current = fbData.modelUsed;
                     setIsLoading(false);
+                    const publicModelName = (isDeepThinkActive || (fbData.modelUsed && fbData.modelUsed.includes('3.8'))) ? 'Altis 3 MAX' : 'Altis 3 Pro';
                     setMessages(prev => [...prev, {
                         role: 'assistant',
                         content: '',
                         isStreaming: true,
-                        model: usedModelRef.current
+                        isDeepThink: isDeepThinkActive || (fbData.modelUsed && fbData.modelUsed.includes('3.8')),
+                        model: publicModelName
                     }]);
                     const tokens = fullText.match(/\s+|\S+/g) || [fullText];
                     wordQueueRef.current.push(...tokens);
@@ -1270,9 +1717,17 @@ const Chatbot = ({ loggedInUser, setLoggedInUser, setShowAuthModal }) => {
             } catch (fallbackErr) {
                 if (controller.signal.aborted) return;
                 console.error("Chatbot API Error:", fallbackErr);
+                const isNetworkFailure = !fallbackErr.message || 
+                    fallbackErr.message.includes('Failed to fetch') || 
+                    fallbackErr.message.includes('NetworkError');
+                
+                const userMsg = isNetworkFailure
+                    ? "Oops! Something went wrong connecting to my brain. Please make sure the server is running or try again later."
+                    : (fallbackErr.message.replace(/^HTTP error! status: \d+:\s*/i, '') || "Oops! Something went wrong connecting to my brain. Please try again later.");
+
                 setMessages(prev => [...prev, {
                     role: 'assistant',
-                    content: "Oops! Something went wrong connecting to my brain. Please try again later.",
+                    content: userMsg,
                     isStreaming: false
                 }]);
             }
@@ -1344,6 +1799,8 @@ const Chatbot = ({ loggedInUser, setLoggedInUser, setShowAuthModal }) => {
         setMessages(newMessages);
         messagesRef.current = newMessages;
 
+        resumeOpenedInTurnRef.current = isExplicitResumeOpenRequest(promptText) ? Boolean(openResumeTab()) : false;
+
         fetchAIResponse(newMessages, currentGuestTurns);
     };
 
@@ -1412,9 +1869,26 @@ const Chatbot = ({ loggedInUser, setLoggedInUser, setShowAuthModal }) => {
             {isOpen && (
                 <div
                     ref={chatbotWindowRef}
-                    className={`chatbot-window ${!bg3dPaused ? 'bg-rendering-active' : ''} ${isClosing ? 'phase-closing' : 'phase-open'} ${isMaximized ? 'maximized' : ''}`}
+                    className={`chatbot-window ${!bg3dPaused ? 'bg-rendering-active' : ''} ${isClosing ? 'phase-closing' : (isOpening ? 'phase-opening' : 'phase-opened')} ${isMaximized ? 'maximized' : ''} ${sizeTransition === 'maximizing' ? 'phase-maximizing' : ''} ${sizeTransition === 'restoring' ? 'phase-restoring' : ''} ${isDeepThinkActive ? 'max-mode-active' : ''} ${isTransitioningMode ? `mode-transition-active mode-transition-${isTransitioningMode}` : ''}`}
                     style={getContainerStyle()}
                 >
+                    {/* Heavy Neural Shockwave Transition FX Overlay */}
+                    {isTransitioningMode && (
+                        <div
+                            className={`altis-mode-transition-overlay ${isTransitioningMode}`}
+                            style={{
+                                '--blast-cx': transitionOrigin.x !== null ? `${transitionOrigin.x}px` : 'calc(100% - 86px)',
+                                '--blast-cy': transitionOrigin.y !== null ? `${transitionOrigin.y}px` : 'calc(100% - 27px)',
+                            }}
+                            aria-hidden="true"
+                        >
+                            <div className="warp-blast-ring" />
+                            <div className="warp-aurora-sweep" />
+                            <div className="warp-laser-crosshair" />
+                            <div className="warp-vignette-pulse" />
+                        </div>
+                    )}
+
                     <div className="chatbot-header">
                         <div className="chatbot-header-info">
                             <div className="altis-header-avatar">
@@ -1466,7 +1940,9 @@ const Chatbot = ({ loggedInUser, setLoggedInUser, setShowAuthModal }) => {
                                     <h3 className="altis-brand-title">
                                         Altis <span className="altis-highlight">AI</span>
                                     </h3>
-                                    <span className="altis-version-pill">3 Pro</span>
+                                    <span className={`altis-version-pill ${isDeepThinkActive ? 'altis-version-pill-max' : ''}`}>
+                                        {isDeepThinkActive ? '3 MAX' : '3 Pro'}
+                                    </span>
                                     <span className="altis-button-dot-anchor">
                                         <span className="altis-nav-dot-morphed" />
                                     </span>
@@ -1540,6 +2016,39 @@ const Chatbot = ({ loggedInUser, setLoggedInUser, setShowAuthModal }) => {
                                 <div className="chat-bubble">
                                     {renderFormattedMessage(msg.content)}
                                     {msg.isStreaming && <span className="altis-theme-blue-dot" />}
+                                    {msg.resumeUrl && !msg.isStreaming && (
+                                        <div style={{ marginTop: '10px' }}>
+                                            <a
+                                                href={msg.resumeUrl}
+                                                target="_blank"
+                                                rel="noopener noreferrer"
+                                                style={{
+                                                    display: 'inline-flex',
+                                                    alignItems: 'center',
+                                                    gap: '7px',
+                                                    padding: '7px 14px',
+                                                    borderRadius: '100px',
+                                                    background: isDeepThinkActive
+                                                        ? 'linear-gradient(135deg, rgba(168, 85, 247, 0.25), rgba(236, 72, 153, 0.22))'
+                                                        : 'linear-gradient(135deg, rgba(0, 240, 255, 0.18), rgba(123, 115, 255, 0.22))',
+                                                    border: isDeepThinkActive
+                                                        ? '1px solid rgba(192, 132, 252, 0.55)'
+                                                        : '1px solid rgba(0, 240, 255, 0.45)',
+                                                    color: '#ffffff',
+                                                    fontSize: '0.8rem',
+                                                    fontWeight: 600,
+                                                    textDecoration: 'none',
+                                                    boxShadow: isDeepThinkActive
+                                                        ? '0 4px 14px rgba(168, 85, 247, 0.28)'
+                                                        : '0 4px 14px rgba(0, 240, 255, 0.2)'
+                                                }}
+                                            >
+                                                <FileText size={13} />
+                                                <span>Open Resume PDF</span>
+                                                <ExternalLink size={12} />
+                                            </a>
+                                        </div>
+                                    )}
                                     {msg.hasMemoryUpdated && (
                                         <div className="altis-memory-sync-pill" style={{
                                             display: 'inline-flex',
@@ -1556,6 +2065,25 @@ const Chatbot = ({ loggedInUser, setLoggedInUser, setShowAuthModal }) => {
                                             letterSpacing: '0.3px'
                                         }}>
                                             <Sparkles size={12} /> Altis Memory Synced to Brain
+                                        </div>
+                                    )}
+                                    {(msg.isDeepThink || (msg.model && (msg.model.includes('3.8') || msg.model.includes('MAX')))) && (
+                                        <div className="altis-deepthink-msg-pill" style={{
+                                            display: 'inline-flex',
+                                            alignItems: 'center',
+                                            gap: '6px',
+                                            marginTop: '8px',
+                                            marginLeft: msg.hasMemoryUpdated ? '8px' : '0px',
+                                            padding: '4px 10px',
+                                            borderRadius: '12px',
+                                            background: 'rgba(168, 85, 247, 0.15)',
+                                            border: '1px solid rgba(168, 85, 247, 0.35)',
+                                            color: '#c084fc',
+                                            fontSize: '0.74rem',
+                                            fontWeight: 600,
+                                            letterSpacing: '0.3px'
+                                        }}>
+                                            <Sparkles size={11} className="sparkle-accent" style={{ marginRight: '3px', verticalAlign: '-1px' }} /> Altis 3 MAX
                                         </div>
                                     )}
                                 </div>
@@ -1661,15 +2189,123 @@ const Chatbot = ({ loggedInUser, setLoggedInUser, setShowAuthModal }) => {
                         <div ref={messagesEndRef} />
                     </div>
 
-                    <form className="chatbot-input-area" onSubmit={handleSendMessage}>
+                    <form className={`chatbot-input-area ${isDeepThinkActive ? 'deepthink-active-border' : ''}`} onSubmit={handleSendMessage}>
                         <input
                             ref={inputRef}
                             type="text"
-                            placeholder="Ask Altis AI about Shahriyar..."
+                            placeholder={isDeepThinkActive ? "Ask Altis 3 MAX (Deep Think)..." : "Ask Altis 3 Pro about Shahriyar..."}
                             value={inputValue}
                             onChange={(e) => setInputValue(e.target.value)}
                             disabled={isLoading}
                         />
+
+                        {/* MAX Button Wrapper on the right side with Anchor for Cooldown Popup & Feature Tooltip */}
+                        <div className="altis-max-wrapper">
+                            {/* Cooldown Floating Badge (ONLY appears when hovering on desktop or holding on mobile) */}
+                            {isMaxInfoVisible && !isShahriyarAdmin && deepThinkStatus?.is24hLocked ? (
+                                <div className="altis-max-cooldown-badge badge-24h" role="status">
+                                    <Clock size={12} className="cooldown-ico" />
+                                    <span>24h Reset: {format24hTimer(twentyFourHourCountdown)}</span>
+                                    <span className="badge-quota-sub">• 0/3 left</span>
+                                    <span className="cooldown-notch" />
+                                </div>
+                            ) : isMaxInfoVisible && !isShahriyarAdmin && deepThinkStatus?.isIn5MinCooldown ? (
+                                <div className="altis-max-cooldown-badge badge-5m" role="status">
+                                    <Timer size={12} className="cooldown-ico" />
+                                    <span>5m Cooldown: {format5mTimer(fiveMinCountdown)}</span>
+                                    <span className="badge-quota-sub">• 0/3 left</span>
+                                    <span className="cooldown-notch" />
+                                </div>
+                            ) : null}
+
+                            {/* Temporary Notice Toast (e.g. cooldown click alert) */}
+                            {deepThinkNotice && (
+                                <div className="altis-max-notice-toast">
+                                    <Info size={12} />
+                                    <span>{deepThinkNotice}</span>
+                                    <span className="cooldown-notch" />
+                                </div>
+                            )}
+
+                            {/* The Slim Professional MAX Button (Quota hidden in resting state to maximize chatbox area) */}
+                            <button
+                                type="button"
+                                className={`altis-max-btn ${isDeepThinkActive ? 'active' : ''} ${!isShahriyarAdmin && deepThinkStatus?.isIn5MinCooldown ? 'cooldown' : ''} ${!isShahriyarAdmin && deepThinkStatus?.is24hLocked ? 'locked' : ''}`}
+                                onClick={handleMaxClick}
+                                onTouchStart={handleMaxTouchStart}
+                                onTouchEnd={handleMaxTouchEnd}
+                                onTouchCancel={handleMaxTouchCancel}
+                                onMouseEnter={() => setIsMaxHovered(true)}
+                                onMouseLeave={() => setIsMaxHovered(false)}
+                                onFocus={() => setIsMaxHovered(true)}
+                                onBlur={() => setIsMaxHovered(false)}
+                                aria-label="Toggle Altis 3 MAX Deep Reasoning"
+                                title="Hover or hold for MAX info and remaining quota"
+                            >
+                                <span className="max-icon-wrap">
+                                    {!isShahriyarAdmin && deepThinkStatus?.is24hLocked ? (
+                                        <Lock size={12} />
+                                    ) : !isShahriyarAdmin && deepThinkStatus?.isIn5MinCooldown ? (
+                                        <Timer size={12} />
+                                    ) : (
+                                        <Sparkles size={12} className={isDeepThinkActive ? 'sparkle-glow' : ''} />
+                                    )}
+                                </span>
+                                <span className="max-text-label">MAX</span>
+                            </button>
+
+                            {/* Hover / Touch-Hold Popover (Describing MAX features & showing user remaining quota) */}
+                            {isMaxInfoVisible && (!deepThinkStatus?.isIn5MinCooldown || isShahriyarAdmin) && (!deepThinkStatus?.is24hLocked || isShahriyarAdmin) && !deepThinkNotice && !isTransitioningMode && (
+                                <div className="altis-max-tooltip-card">
+                                    <div className="max-tooltip-header">
+                                        <div className="max-tooltip-title-wrap">
+                                            <Sparkles size={13} className="sparkle-accent" />
+                                            <span className="max-tooltip-title">Altis 3 MAX</span>
+                                        </div>
+                                        <span className="max-quota-badge-pill">
+                                            {isShahriyarAdmin ? '∞ Unlimited' : `${deepThinkStatus?.queriesRemaining ?? 3}/3 left`}
+                                        </span>
+                                    </div>
+                                    <p className="max-tooltip-desc">
+                                        Extended deep-reasoning mode for complex architecture, algorithm breakdown, and in-depth project analysis.
+                                    </p>
+                                    <div className="max-tooltip-features">
+                                        <div className="max-feat-row">
+                                            <Zap size={11} className="feat-ico" />
+                                            <span>Multi-step reasoning & complex problem solving</span>
+                                        </div>
+                                        <div className="max-feat-row">
+                                            <Cpu size={11} className="feat-ico" />
+                                            <span>Deep-dive technical audits of Shahriyar's projects</span>
+                                        </div>
+                                        <div className="max-feat-row">
+                                            <Shield size={11} className="feat-ico" />
+                                            <span>Maximum factual precision with synthetic reasoning</span>
+                                        </div>
+                                    </div>
+                                    <div className="max-tooltip-footer">
+                                        {isShahriyarAdmin ? (
+                                            <div className="max-quota-info admin">
+                                                <span className="status-dot online" style={{ background: '#c084fc', boxShadow: '0 0 8px #c084fc' }} />
+                                                <span>Admin Clearance: <strong>Unlimited Altis 3 MAX</strong> (Exclusive Access)</span>
+                                            </div>
+                                        ) : loggedInUser ? (
+                                            <div className="max-quota-info">
+                                                <span className="status-dot online" />
+                                                <span>Remaining Quota: <strong>{deepThinkStatus?.queriesRemaining ?? 3}/3 queries</strong> (5m cooldown • 2 daily cycles)</span>
+                                            </div>
+                                        ) : (
+                                            <div className="max-quota-info guest">
+                                                <Lock size={11} className="lock-ico" />
+                                                <span>Click MAX to log in and unlock reasoning queries</span>
+                                            </div>
+                                        )}
+                                    </div>
+                                    <div className="max-tooltip-notch" />
+                                </div>
+                            )}
+                        </div>
+
                         <button type="submit" disabled={!inputValue.trim() || isLoading} className="send-btn">
                             <Send size={18} />
                         </button>

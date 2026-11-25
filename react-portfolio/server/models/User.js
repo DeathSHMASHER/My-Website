@@ -18,6 +18,10 @@ const userSchema = new mongoose.Schema({
     lastUserQuery: { type: String, default: '' },
     lastAiResponse: { type: String, default: '' },
     lastInteractionAt: { type: Date, default: null },
+    deepThinkBatch: { type: Number, default: 1 },
+    deepThinkQueriesUsedInBatch: { type: Number, default: 0 },
+    deepThinkCooldownUntil: { type: Date, default: null },
+    deepThinkCycleStart: { type: Date, default: null },
 }, { timestamps: true });
 
 module.exports = mongoose.model('User', userSchema);

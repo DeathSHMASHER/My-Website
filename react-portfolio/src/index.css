@@ -577,20 +577,20 @@ nav {
     vertical-align: middle;
 }
 
-/* Button Hidden State during Chatbot Open with seamless zero-lag restoration */
+/* Button Hidden State during Chatbot Open with smooth morph handoff */
 .use-ai-btn.morph-hidden,
 .mobile-drawer-ai-btn.morph-hidden,
 .altis-mobile-fab-btn.morph-hidden {
     opacity: 0 !important;
     pointer-events: none !important;
-    transform: scale(0.88) !important;
-    transition: opacity 0.1s ease-out, transform 0.1s ease-out !important;
+    transform: scale(0.86) !important;
+    transition: opacity 0.16s cubic-bezier(0.22, 1, 0.36, 1), transform 0.18s cubic-bezier(0.22, 1, 0.36, 1) !important;
 }
 
 .use-ai-btn,
 .mobile-drawer-ai-btn,
 .altis-mobile-fab-btn {
-    transition: opacity 0.24s cubic-bezier(0.16, 1, 0.3, 1), transform 0.28s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.3s ease, border-color 0.3s ease !important;
+    transition: opacity 0.28s cubic-bezier(0.22, 1, 0.36, 1), transform 0.36s cubic-bezier(0.34, 1.4, 0.64, 1), box-shadow 0.3s ease, border-color 0.3s ease !important;
 }
 
 /* Internal Liquid Aurora Caustics (Flowing cyan and violet light waves inside the glass) */
@@ -962,7 +962,9 @@ nav {
     position: relative;
     overflow: hidden;
     padding-top: 80px;
-    width: 100%
+    padding-right: 0;
+    width: 100%;
+    transition: padding-right 0.52s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 #particles-canvas {
@@ -1189,7 +1191,8 @@ nav {
 .hero-title {
     font-size: clamp(2.5rem, 6vw, 5rem);
     font-weight: 800;
-    margin-bottom: 16px
+    margin-bottom: 16px;
+    transition: font-size 0.48s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .hero-title .gradient-text {
@@ -2246,91 +2249,110 @@ footer {
     position: fixed;
     bottom: 24px;
     right: 24px;
-    width: 360px;
+    width: min(420px, calc(100vw - 32px));
     height: min(560px, calc(100vh - 110px));
-    background: rgba(10, 12, 28, 0.88);
-    backdrop-filter: blur(24px) saturate(180%);
-    -webkit-backdrop-filter: blur(24px) saturate(180%);
-    border: 1px solid rgba(0, 240, 255, 0.3);
+    background: linear-gradient(165deg, rgba(14, 18, 42, 0.90) 0%, rgba(8, 10, 24, 0.94) 100%);
+    backdrop-filter: blur(26px) saturate(185%);
+    -webkit-backdrop-filter: blur(26px) saturate(185%);
+    border: 1px solid rgba(0, 240, 255, 0.28);
     border-radius: 24px;
-    box-shadow: 0 15px 50px rgba(0, 0, 0, 0.7), 0 0 35px rgba(123, 115, 255, 0.25);
+    box-shadow:
+        0 20px 60px rgba(0, 0, 0, 0.72),
+        0 0 36px rgba(0, 240, 255, 0.14),
+        0 0 56px rgba(123, 115, 255, 0.18),
+        inset 0 1px 0 rgba(255, 255, 255, 0.14);
     display: flex;
     flex-direction: column;
     z-index: 1000;
     overflow: hidden;
     transform-origin: center center;
-    transition: width 0.38s cubic-bezier(0.16, 1, 0.3, 1),
-                height 0.38s cubic-bezier(0.16, 1, 0.3, 1),
-                bottom 0.38s cubic-bezier(0.16, 1, 0.3, 1),
-                right 0.38s cubic-bezier(0.16, 1, 0.3, 1),
-                border-radius 0.38s cubic-bezier(0.16, 1, 0.3, 1),
-                background 0.3s ease,
-                border-color 0.3s ease,
-                box-shadow 0.38s ease;
-    will-change: transform, opacity;
+    transition: width 0.48s cubic-bezier(0.22, 1, 0.36, 1),
+                height 0.48s cubic-bezier(0.22, 1, 0.36, 1),
+                bottom 0.48s cubic-bezier(0.22, 1, 0.36, 1),
+                right 0.48s cubic-bezier(0.22, 1, 0.36, 1),
+                border-radius 0.48s cubic-bezier(0.22, 1, 0.36, 1),
+                background 0.5s cubic-bezier(0.22, 1, 0.36, 1),
+                border-color 0.5s cubic-bezier(0.22, 1, 0.36, 1),
+                box-shadow 0.5s cubic-bezier(0.22, 1, 0.36, 1),
+                backdrop-filter 0.45s ease;
+    will-change: transform, opacity, width, height;
 }
 
-/* 70% More Transparent Glass when 3D background rendering is active */
+/* Rich Frosted Liquid Glass when 3D background rendering is active */
 .chatbot-window.bg-rendering-active {
-    background: rgba(6, 8, 22, 0.20) !important;
-    backdrop-filter: blur(8px) saturate(130%) !important;
-    -webkit-backdrop-filter: blur(8px) saturate(130%) !important;
-    border: 1px solid rgba(0, 240, 255, 0.25) !important;
-    box-shadow: 0 16px 45px rgba(0, 0, 0, 0.35), 0 0 25px rgba(123, 115, 255, 0.15) !important;
+    background: linear-gradient(165deg, rgba(10, 14, 34, 0.44) 0%, rgba(6, 8, 22, 0.38) 100%) !important;
+    backdrop-filter: blur(16px) saturate(160%) !important;
+    -webkit-backdrop-filter: blur(16px) saturate(160%) !important;
+    border: 1px solid rgba(0, 240, 255, 0.28) !important;
+    box-shadow:
+        0 22px 58px rgba(0, 0, 0, 0.52),
+        0 0 36px rgba(0, 240, 255, 0.14),
+        0 0 54px rgba(123, 115, 255, 0.16),
+        inset 0 1px 0 rgba(255, 255, 255, 0.16) !important;
 }
 
 .chatbot-window.bg-rendering-active .chatbot-header,
 .chatbot-window.bg-rendering-active .chatbot-input-area {
-    background: rgba(6, 8, 22, 0.32) !important;
-    backdrop-filter: blur(10px) !important;
-    -webkit-backdrop-filter: blur(10px) !important;
+    background: rgba(8, 12, 30, 0.48) !important;
+    backdrop-filter: blur(14px) !important;
+    -webkit-backdrop-filter: blur(14px) !important;
 }
 
 .chatbot-window.bg-rendering-active .chat-bubble-container.assistant .chat-bubble {
-    background: rgba(255, 255, 255, 0.07) !important;
-    backdrop-filter: blur(6px) !important;
-    -webkit-backdrop-filter: blur(6px) !important;
-    border: 1px solid rgba(255, 255, 255, 0.09) !important;
+    background: rgba(255, 255, 255, 0.08) !important;
+    backdrop-filter: blur(8px) !important;
+    -webkit-backdrop-filter: blur(8px) !important;
+    border: 1px solid rgba(255, 255, 255, 0.12) !important;
 }
 
 /* =========================================
-   Option 2: Elastic FLIP Glass Stretch Transitions
+   Option 2: Smooth Liquid Glass FLIP Transitions
    ========================================= */
-.chatbot-window.phase-open,
 .chatbot-window.phase-opening {
-    animation: chatbot-flip-expand 0.34s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    animation: chatbot-flip-expand 0.44s cubic-bezier(0.22, 1, 0.36, 1) forwards;
     transition: none !important;
 }
 
 .chatbot-window.phase-closing {
-    animation: chatbot-flip-close 0.26s cubic-bezier(0.16, 1, 0.3, 1) forwards !important;
+    animation: chatbot-flip-close 0.36s cubic-bezier(0.32, 0.08, 0.24, 1) forwards !important;
     pointer-events: none !important;
     transition: none !important;
 }
 
+/* Stable Resting Open Window: Zero animation loop, silky smooth size/glow transitions */
+.chatbot-window.phase-opened,
+.chatbot-window.phase-open {
+    animation: none !important;
+    transform: none !important;
+    transition: background 0.5s cubic-bezier(0.22, 1, 0.36, 1),
+                border-color 0.5s cubic-bezier(0.22, 1, 0.36, 1),
+                box-shadow 0.5s cubic-bezier(0.22, 1, 0.36, 1),
+                width 0.48s cubic-bezier(0.22, 1, 0.36, 1),
+                height 0.48s cubic-bezier(0.22, 1, 0.36, 1),
+                bottom 0.48s cubic-bezier(0.22, 1, 0.36, 1),
+                right 0.48s cubic-bezier(0.22, 1, 0.36, 1),
+                border-radius 0.48s cubic-bezier(0.22, 1, 0.36, 1) !important;
+}
+
 @keyframes chatbot-flip-expand {
     0% {
-        opacity: 0.8;
-        transform: translate3d(var(--flip-dx, 20px), var(--flip-dy, -300px), 0) scale(var(--flip-sx, 0.4), var(--flip-sy, 0.08)) skewY(-2deg);
+        opacity: 0.35;
+        transform: translate3d(var(--flip-dx, 20px), var(--flip-dy, -300px), 0) scale(var(--flip-sx, 0.4), var(--flip-sy, 0.08));
         border-radius: 9999px;
     }
-    38% {
-        opacity: 0.98;
-        transform: translate3d(var(--flip-mid-dx, 8px), var(--flip-mid-dy, -126px), 0) scale(var(--flip-stretch-sx, 0.52), var(--flip-stretch-sy, 0.42)) skewY(-2.4deg);
-        border-radius: 46px;
+    34% {
+        opacity: 0.95;
+        transform: translate3d(var(--flip-mid-dx, 8px), var(--flip-mid-dy, -126px), 0) scale(var(--flip-stretch-sx, 0.56), var(--flip-stretch-sy, 0.46));
+        border-radius: 40px;
     }
-    70% {
+    76% {
         opacity: 1;
-        transform: translate3d(var(--flip-near-dx, 1px), var(--flip-near-dy, -9px), 0) scale(1.035, 1.022) skewY(0.4deg);
+        transform: translate3d(var(--flip-near-dx, 0px), var(--flip-near-dy, -3px), 0) scale(1.012, 1.01);
         border-radius: 26px;
-    }
-    86% {
-        transform: translate3d(0, 0, 0) scale(0.992, 0.996) skewY(0deg);
-        border-radius: 24px;
     }
     100% {
         opacity: 1;
-        transform: translate3d(0, 0, 0) scale(1, 1) skewY(0deg);
+        transform: translate3d(0, 0, 0) scale(1, 1);
         border-radius: 24px;
     }
 }
@@ -2338,68 +2360,68 @@ footer {
 @keyframes chatbot-flip-close {
     0% {
         opacity: 1;
-        transform: translate3d(0, 0, 0) scale(1, 1) skewY(0deg);
+        transform: translate3d(0, 0, 0) scale(1, 1);
         border-radius: 24px;
     }
     36% {
-        opacity: 0.96;
-        transform: translate3d(var(--flip-mid-dx, 8px), var(--flip-mid-dy, -126px), 0) scale(var(--flip-stretch-sx, 0.52), var(--flip-stretch-sy, 0.42)) skewY(2.2deg);
-        border-radius: 46px;
+        opacity: 0.94;
+        transform: translate3d(var(--flip-mid-dx, 8px), var(--flip-mid-dy, -126px), 0) scale(var(--flip-stretch-sx, 0.56), var(--flip-stretch-sy, 0.46));
+        border-radius: 40px;
     }
     82% {
-        opacity: 0.88;
-        transform: translate3d(calc(var(--flip-dx, 20px) * 0.92), calc(var(--flip-dy, -300px) * 0.92), 0) scale(calc(var(--flip-sx, 0.4) * 1.05), calc(var(--flip-sy, 0.08) * 1.15)) skewY(0.4deg);
+        opacity: 0.65;
+        transform: translate3d(calc(var(--flip-dx, 20px) * 0.94), calc(var(--flip-dy, -300px) * 0.94), 0) scale(calc(var(--flip-sx, 0.4) * 1.03), calc(var(--flip-sy, 0.08) * 1.06));
         border-radius: 9999px;
     }
     100% {
         opacity: 0;
-        transform: translate3d(var(--flip-dx, 20px), var(--flip-dy, -300px), 0) scale(var(--flip-sx, 0.4), var(--flip-sy, 0.08)) skewY(0deg);
+        transform: translate3d(var(--flip-dx, 20px), var(--flip-dy, -300px), 0) scale(var(--flip-sx, 0.4), var(--flip-sy, 0.08));
         border-radius: 9999px;
     }
 }
 
 /* Dynamic Liquid Glass Sheen during Elastic Flight */
-.chatbot-window.phase-open::after,
+.chatbot-window.phase-opening::after,
 .chatbot-window.phase-closing::after {
     content: '';
     position: absolute;
     inset: 0;
     pointer-events: none;
-    background: radial-gradient(ellipse at 40% 30%, rgba(0, 240, 255, 0.4) 0%, rgba(192, 132, 252, 0.22) 45%, transparent 75%);
+    background: linear-gradient(125deg, transparent 15%, rgba(0, 240, 255, 0.24) 42%, rgba(192, 132, 252, 0.2) 56%, transparent 80%);
     mix-blend-mode: screen;
     z-index: 20;
     border-radius: inherit;
-    animation: liquid-flip-stretch-glare 0.34s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    animation: liquid-flip-stretch-glare 0.44s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
 @keyframes liquid-flip-stretch-glare {
     0% {
-        opacity: 0.9;
-        transform: scale(0.6) rotate(-8deg);
+        opacity: 0.85;
+        transform: scale(0.75) translate3d(-12%, -12%, 0);
     }
-    50% {
-        opacity: 0.75;
-        transform: scale(1.15) rotate(0deg);
+    55% {
+        opacity: 0.55;
+        transform: scale(1.06) translate3d(4%, 4%, 0);
     }
     100% {
         opacity: 0;
-        transform: scale(1.25) rotate(4deg);
+        transform: scale(1.16) translate3d(12%, 12%, 0);
     }
 }
 
-/* Inner content during close fades immediately in 0.08s so empty glass shell returns cleanly */
+/* Inner content during close fades cleanly so empty glass shell glides back */
 .chatbot-window.phase-closing .chatbot-messages,
 .chatbot-window.phase-closing .chatbot-input-area,
 .chatbot-window.phase-closing .chatbot-header-actions {
     opacity: 0 !important;
     pointer-events: none !important;
-    transition: opacity 0.08s ease-out !important;
+    transition: opacity 0.13s ease-out !important;
 }
 
 /* Inner content during open crystallizes smoothly */
-.chatbot-window.phase-open .chatbot-messages,
-.chatbot-window.phase-open .chatbot-input-area {
-    animation: chatbot-inner-content-fade 0.28s 0.06s ease-out both;
+.chatbot-window.phase-opening .chatbot-messages,
+.chatbot-window.phase-opening .chatbot-input-area {
+    animation: chatbot-inner-content-fade 0.34s 0.08s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 @keyframes chatbot-inner-content-fade {
@@ -2476,7 +2498,7 @@ footer {
     background: rgba(10, 12, 28, 0.94);
     backdrop-filter: blur(28px) saturate(180%);
     -webkit-backdrop-filter: blur(28px) saturate(180%);
-    transition: all 0.38s cubic-bezier(0.16, 1, 0.3, 1);
+    transition: all 0.46s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .chatbot-window.maximized.bg-rendering-active {
@@ -2485,34 +2507,31 @@ footer {
     -webkit-backdrop-filter: blur(10px) saturate(140%) !important;
 }
 
-/* Subtle Specular Refractive Highlight during Liquid Glass Expansion */
-.chatbot-window.maximized::before {
+/* Subtle Specular Refractive Sweep during Liquid Glass Expansion & Restore */
+.chatbot-window.phase-maximizing::before,
+.chatbot-window.phase-restoring::before {
     content: '';
     position: absolute;
-    inset: 0;
+    inset: -35%;
     pointer-events: none;
-    background: radial-gradient(circle at 18% 18%, rgba(0, 240, 255, 0.18), rgba(123, 115, 255, 0.09) 38%, transparent 72%);
+    background: linear-gradient(125deg, transparent 28%, rgba(0, 240, 255, 0.18) 46%, rgba(192, 132, 252, 0.14) 54%, transparent 72%);
+    mix-blend-mode: screen;
     opacity: 0;
-    animation: chatbot-liquid-sheen 0.62s ease-out forwards;
-    z-index: 1;
+    animation: chatbot-liquid-sheen 0.52s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    z-index: 25;
 }
 
 @keyframes chatbot-liquid-sheen {
     0% {
+        opacity: 0;
+        transform: translate3d(28%, 28%, 0) scale(0.9);
+    }
+    35% {
         opacity: 0.85;
-        transform: scale(0.82) translate3d(16%, 16%, 0);
-    }
-    38% {
-        opacity: 0.65;
-        transform: scale(1.04) translate3d(-1.5%, -1.5%, 0);
-    }
-    75% {
-        opacity: 0.25;
-        transform: scale(1.01) translate3d(0, 0, 0);
     }
     100% {
         opacity: 0;
-        transform: scale(1) translate3d(0, 0, 0);
+        transform: translate3d(-28%, -28%, 0) scale(1.06);
     }
 }
 
@@ -2601,7 +2620,7 @@ footer {
     padding: 16px 36px;
     border-bottom: 1px solid rgba(0, 240, 255, 0.2);
     background: rgba(10, 14, 34, 0.6);
-    transition: padding 0.5s cubic-bezier(0.2, 0.85, 0.25, 1), background 0.5s ease;
+    transition: padding 0.46s cubic-bezier(0.22, 1, 0.36, 1), background 0.46s ease;
 }
 
 .chatbot-window.maximized .chatbot-messages {
@@ -2609,18 +2628,16 @@ footer {
     width: 100%;
     margin: 0 auto;
     padding: 28px 24px 16px;
-    transition: max-width 0.5s cubic-bezier(0.2, 0.85, 0.25, 1), padding 0.5s cubic-bezier(0.2, 0.85, 0.25, 1), margin 0.5s cubic-bezier(0.2, 0.85, 0.25, 1);
 }
 
 .chatbot-window.maximized .chatbot-input-area {
     max-width: 920px;
     width: 100%;
-    margin: 0 auto 20px;
+    margin: auto auto 20px;
     padding: 10px 18px;
     border-radius: 20px;
     background: rgba(16, 22, 48, 0.85);
     border-color: rgba(0, 240, 255, 0.4);
-    transition: max-width 0.5s cubic-bezier(0.2, 0.85, 0.25, 1), padding 0.5s cubic-bezier(0.2, 0.85, 0.25, 1), margin 0.5s cubic-bezier(0.2, 0.85, 0.25, 1), border-radius 0.5s cubic-bezier(0.2, 0.85, 0.25, 1);
 }
 
 /* 3D Background Render Control Button */
@@ -2704,18 +2721,23 @@ section {
     scroll-margin-top: 85px;
 }
 
-/* When chat is active on desktop, adjust hero section so it never overlaps or cuts off */
-@media (min-width: 1025px) {
+/* When chat is active on desktop/tablet, shift Hero cleanly into the empty left space so name & content never get cut off */
+@media (min-width: 769px) and (max-width: 1024px) {
+    .chatbot-window:not(.maximized) {
+        width: min(375px, calc(100vw - 32px));
+    }
+
+    body.altis-chat-active #hero {
+        padding-right: 412px;
+    }
+
     body.altis-chat-active #hero .hero-content {
-        max-width: calc(100vw - 420px) !important;
-        margin-right: auto !important;
-        padding-right: 32px !important;
-        transition: max-width 0.45s cubic-bezier(0.16, 1, 0.3, 1), padding-right 0.45s ease;
+        max-width: 100% !important;
+        padding: 0 20px;
     }
 
     body.altis-chat-active #hero .hero-title {
-        font-size: clamp(2.1rem, 3.8vw, 3.6rem);
-        transition: font-size 0.4s ease;
+        font-size: clamp(1.65rem, 3.1vw, 2.4rem);
     }
 
     body.altis-chat-active #hero .hero-subtitle {
@@ -2723,7 +2745,37 @@ section {
         display: inline-flex;
         flex-wrap: wrap;
         justify-content: center;
-        font-size: clamp(0.95rem, 1.8vw, 1.25rem);
+        font-size: clamp(0.85rem, 1.4vw, 1rem);
+        padding: 8px 18px !important;
+    }
+
+    body.altis-chat-active #hero .hero-desc {
+        max-width: min(500px, 100%);
+        font-size: 0.92rem;
+    }
+}
+
+@media (min-width: 1025px) {
+    body.altis-chat-active #hero {
+        padding-right: 468px;
+    }
+
+    body.altis-chat-active #hero .hero-content {
+        max-width: min(1200px, 100%) !important;
+        padding: 0 28px !important;
+        transition: max-width 0.5s cubic-bezier(0.22, 1, 0.36, 1), padding 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    body.altis-chat-active #hero .hero-title {
+        font-size: clamp(1.95rem, 3.4vw, 3.35rem);
+    }
+
+    body.altis-chat-active #hero .hero-subtitle {
+        max-width: 100%;
+        display: inline-flex;
+        flex-wrap: wrap;
+        justify-content: center;
+        font-size: clamp(0.92rem, 1.6vw, 1.18rem);
         padding: 10px 22px !important;
     }
 
@@ -2760,7 +2812,7 @@ section {
 }
 
 .chatbot-header {
-    padding: 14px 18px;
+    padding: 14px 16px;
     background: rgba(10, 14, 34, 0.85);
     border-bottom: 1px solid rgba(0, 240, 255, 0.2);
     display: flex;
@@ -2885,6 +2937,9 @@ section {
 .chatbot-messages {
     flex: 1 1 0% !important;
     min-height: 0 !important;
+    width: 100%;
+    max-width: 100%;
+    margin: 0 auto;
     box-sizing: border-box !important;
     overflow-y: auto !important;
     overscroll-behavior: contain !important;
@@ -2895,8 +2950,10 @@ section {
     scroll-behavior: smooth;
     opacity: 1;
     transform: translateY(0);
-    transition: opacity 0.35s cubic-bezier(0.16, 1, 0.3, 1) 0.12s,
-                transform 0.35s cubic-bezier(0.16, 1, 0.3, 1) 0.12s;
+    transition: opacity 0.35s cubic-bezier(0.22, 1, 0.36, 1) 0.1s,
+                transform 0.35s cubic-bezier(0.22, 1, 0.36, 1) 0.1s,
+                max-width 0.46s cubic-bezier(0.22, 1, 0.36, 1),
+                padding 0.46s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .chatbot-window.phase-morphing-start .chatbot-messages,
@@ -3103,20 +3160,29 @@ section {
 }
 
 .chatbot-input-area {
-    margin-top: auto;
+    margin: auto auto 0;
+    width: 100%;
+    max-width: 100%;
     flex-shrink: 0;
-    padding: 12px 14px;
+    padding: 10px 12px;
+    border-radius: 0;
     border-top: 1px solid rgba(0, 240, 255, 0.15);
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 8px;
     background: rgba(10, 12, 28, 0.85);
     backdrop-filter: blur(18px);
     -webkit-backdrop-filter: blur(18px);
     opacity: 1;
     transform: translateY(0);
-    transition: opacity 0.35s cubic-bezier(0.16, 1, 0.3, 1) 0.12s,
-                transform 0.35s cubic-bezier(0.16, 1, 0.3, 1) 0.12s;
+    transition: opacity 0.35s cubic-bezier(0.22, 1, 0.36, 1) 0.1s,
+                transform 0.35s cubic-bezier(0.22, 1, 0.36, 1) 0.1s,
+                max-width 0.46s cubic-bezier(0.22, 1, 0.36, 1),
+                padding 0.46s cubic-bezier(0.22, 1, 0.36, 1),
+                margin 0.46s cubic-bezier(0.22, 1, 0.36, 1),
+                border-radius 0.46s cubic-bezier(0.22, 1, 0.36, 1),
+                background 0.4s ease,
+                border-color 0.4s ease;
 }
 
 .chatbot-window.phase-morphing-start .chatbot-input-area,
@@ -3133,9 +3199,9 @@ section {
     background: rgba(255, 255, 255, 0.05);
     border: 1px solid rgba(255, 255, 255, 0.12);
     border-radius: 100px;
-    padding: 10px 18px;
+    padding: 9px 14px;
     color: #fff;
-    font-size: 0.9rem;
+    font-size: 0.86rem;
     outline: none;
     transition: all 0.25s ease;
 }
@@ -3147,8 +3213,8 @@ section {
 }
 
 .chatbot-input-area .send-btn {
-    width: 38px;
-    height: 38px;
+    width: 36px;
+    height: 36px;
     border-radius: 50%;
     display: flex;
     align-items: center;
@@ -3183,6 +3249,869 @@ section {
 
 .chatbot-input-area .send-btn:not(:disabled):active {
     transform: scale(0.93);
+}
+
+/* =========================================================================
+   ALTIS 3 MAX PROTOCOL (INTEGRATED DEEP REASONING CONTROLS)
+   ========================================================================= */
+
+.altis-max-wrapper {
+    position: relative;
+    display: flex;
+    align-items: center;
+    flex-shrink: 0;
+}
+
+.altis-max-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 0 9px;
+    height: 34px;
+    border-radius: 100px;
+    font-size: 0.76rem;
+    font-weight: 700;
+    cursor: pointer;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    color: #cbd5e1;
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+    touch-action: manipulation;
+}
+
+.altis-max-btn:hover {
+    background: rgba(168, 85, 247, 0.16);
+    border-color: rgba(168, 85, 247, 0.55);
+    color: #ffffff;
+    transform: translateY(-1px);
+    box-shadow: 0 0 16px rgba(168, 85, 247, 0.4), 0 4px 12px rgba(0, 0, 0, 0.3);
+}
+
+.altis-max-btn:active {
+    transform: scale(0.96);
+}
+
+.altis-max-btn.active {
+    background: linear-gradient(135deg, rgba(147, 51, 234, 0.92) 0%, rgba(99, 102, 241, 0.92) 100%);
+    border-color: #d8b4fe;
+    color: #ffffff;
+    box-shadow: 0 0 18px rgba(168, 85, 247, 0.65), 0 2px 10px rgba(0, 0, 0, 0.4);
+    animation: maxActivePulse 2.4s infinite ease-in-out;
+}
+
+@keyframes maxActivePulse {
+    0%, 100% {
+        box-shadow: 0 0 14px rgba(168, 85, 247, 0.5), 0 2px 8px rgba(0, 0, 0, 0.3);
+    }
+    50% {
+        box-shadow: 0 0 24px rgba(168, 85, 247, 0.85), 0 2px 12px rgba(99, 102, 241, 0.45);
+    }
+}
+
+.altis-max-btn.cooldown {
+    background: rgba(245, 158, 11, 0.12);
+    border-color: rgba(245, 158, 11, 0.45);
+    color: #fbbf24;
+}
+
+.altis-max-btn.locked {
+    background: rgba(239, 68, 68, 0.12);
+    border-color: rgba(239, 68, 68, 0.4);
+    color: #fca5a5;
+}
+
+.altis-max-btn .max-icon-wrap {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    line-height: 1;
+}
+
+.altis-max-btn .sparkle-glow {
+    filter: drop-shadow(0 0 4px #ffffff);
+    animation: subtleSpin 8s linear infinite;
+}
+
+@keyframes subtleSpin {
+    0% { transform: rotate(0deg); }
+    100% { transform: rotate(360deg); }
+}
+
+.altis-max-btn .max-text-label {
+    font-weight: 800;
+    letter-spacing: 0.8px;
+    font-size: 0.78rem;
+    text-transform: uppercase;
+}
+
+.altis-max-btn .max-quota-pill {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 1px 6px;
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.12);
+    font-size: 0.68rem;
+    font-weight: 700;
+    letter-spacing: 0;
+}
+
+.altis-max-btn.active .max-quota-pill {
+    background: rgba(0, 0, 0, 0.28);
+    color: #fdf4ff;
+}
+
+/* Floating Cooldown & Reset Pill (Directly Above MAX Button) */
+.altis-max-cooldown-badge {
+    position: absolute;
+    bottom: calc(100% + 10px);
+    right: 0;
+    left: auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 12px;
+    border-radius: 8px;
+    font-size: 0.74rem;
+    font-weight: 700;
+    letter-spacing: 0.3px;
+    white-space: nowrap;
+    z-index: 25;
+    pointer-events: none;
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    animation: floatBadgeIn 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.altis-max-cooldown-badge.badge-5m {
+    background: rgba(24, 18, 10, 0.95);
+    border: 1px solid rgba(245, 158, 11, 0.6);
+    color: #fbbf24;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.55), 0 0 14px rgba(245, 158, 11, 0.3);
+}
+
+.altis-max-cooldown-badge.badge-24h {
+    background: rgba(26, 12, 16, 0.95);
+    border: 1px solid rgba(239, 68, 68, 0.6);
+    color: #fca5a5;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.55), 0 0 14px rgba(239, 68, 68, 0.3);
+}
+
+.altis-max-cooldown-badge .cooldown-ico {
+    animation: pulseTimer 1.6s infinite ease-in-out;
+}
+
+.altis-max-cooldown-badge .badge-quota-sub {
+    font-size: 0.70rem;
+    font-weight: 600;
+    opacity: 0.88;
+    margin-left: 2px;
+}
+
+.altis-max-cooldown-badge .cooldown-notch {
+    position: absolute;
+    bottom: -5px;
+    right: 32px;
+    left: auto;
+    width: 9px;
+    height: 9px;
+    transform: rotate(45deg);
+    background: inherit;
+}
+
+.altis-max-cooldown-badge.badge-5m .cooldown-notch {
+    border-right: 1px solid rgba(245, 158, 11, 0.6);
+    border-bottom: 1px solid rgba(245, 158, 11, 0.6);
+}
+
+.altis-max-cooldown-badge.badge-24h .cooldown-notch {
+    border-right: 1px solid rgba(239, 68, 68, 0.6);
+    border-bottom: 1px solid rgba(239, 68, 68, 0.6);
+}
+
+/* Temporary Alert Toast */
+.altis-max-notice-toast {
+    position: absolute;
+    bottom: calc(100% + 10px);
+    right: 0;
+    left: auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 14px;
+    background: rgba(18, 12, 34, 0.96);
+    border: 1px solid rgba(168, 85, 247, 0.55);
+    border-radius: 8px;
+    color: #e9d5ff;
+    font-size: 0.74rem;
+    font-weight: 600;
+    white-space: nowrap;
+    z-index: 26;
+    box-shadow: 0 6px 22px rgba(0, 0, 0, 0.55), 0 0 16px rgba(168, 85, 247, 0.3);
+    animation: floatBadgeIn 0.25s ease;
+}
+
+.altis-max-notice-toast .cooldown-notch {
+    position: absolute;
+    bottom: -5px;
+    right: 32px;
+    left: auto;
+    width: 9px;
+    height: 9px;
+    transform: rotate(45deg);
+    background: rgba(18, 12, 34, 0.96);
+    border-right: 1px solid rgba(168, 85, 247, 0.55);
+    border-bottom: 1px solid rgba(168, 85, 247, 0.55);
+}
+
+/* Hover Brief Popover Tooltip */
+.altis-max-tooltip-card {
+    position: absolute;
+    bottom: calc(100% + 12px);
+    right: 0;
+    left: auto;
+    width: 295px;
+    padding: 14px 16px;
+    background: rgba(10, 11, 26, 0.97);
+    border: 1px solid rgba(168, 85, 247, 0.45);
+    border-radius: 12px;
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    box-shadow: 0 14px 38px rgba(0, 0, 0, 0.75), 0 0 24px rgba(168, 85, 247, 0.25);
+    z-index: 30;
+    pointer-events: none;
+    animation: floatTooltipIn 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.altis-max-tooltip-card .max-tooltip-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 6px;
+}
+
+.altis-max-tooltip-card .max-tooltip-title-wrap {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.altis-max-tooltip-card .sparkle-accent {
+    color: #c084fc;
+}
+
+.altis-max-tooltip-card .max-tooltip-title {
+    font-size: 0.88rem;
+    font-weight: 800;
+    letter-spacing: 0.5px;
+    background: linear-gradient(135deg, #f3e8ff 0%, #00F0FF 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+}
+
+.altis-max-tooltip-card .max-tech-pill,
+.altis-max-tooltip-card .max-quota-badge-pill {
+    font-size: 0.68rem;
+    font-weight: 700;
+    letter-spacing: 0.3px;
+    padding: 2px 8px;
+    border-radius: 100px;
+    background: rgba(168, 85, 247, 0.22);
+    border: 1px solid rgba(192, 132, 252, 0.45);
+    color: #f5d0fe;
+    box-shadow: 0 0 10px rgba(168, 85, 247, 0.25);
+    white-space: nowrap;
+}
+
+.altis-max-tooltip-card .max-tooltip-desc {
+    font-size: 0.73rem;
+    color: #94a3b8;
+    line-height: 1.4;
+    margin: 0 0 10px 0;
+}
+
+.altis-max-tooltip-card .max-tooltip-features {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 8px 0;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    margin-bottom: 10px;
+}
+
+.altis-max-tooltip-card .max-feat-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 7px;
+    font-size: 0.71rem;
+    color: #e2e8f0;
+    line-height: 1.35;
+}
+
+.altis-max-tooltip-card .feat-ico {
+    color: #38bdf8;
+    flex-shrink: 0;
+    margin-top: 2px;
+}
+
+.altis-max-tooltip-card .max-tooltip-footer {
+    display: flex;
+    align-items: center;
+    font-size: 0.7rem;
+}
+
+.altis-max-tooltip-card .max-quota-info {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: #cbd5e1;
+}
+
+.altis-max-tooltip-card .max-quota-info .status-dot.online {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: #10b981;
+    box-shadow: 0 0 8px #10b981;
+}
+
+.altis-max-tooltip-card .max-quota-info.guest {
+    color: #94a3b8;
+}
+
+.altis-max-tooltip-card .max-quota-info.guest .lock-ico {
+    color: #f59e0b;
+}
+
+.altis-max-tooltip-card .max-tooltip-notch {
+    position: absolute;
+    bottom: -6px;
+    right: 32px;
+    left: auto;
+    width: 12px;
+    height: 12px;
+    transform: rotate(45deg);
+    background: rgba(10, 11, 26, 0.97);
+    border-right: 1px solid rgba(168, 85, 247, 0.45);
+    border-bottom: 1px solid rgba(168, 85, 247, 0.45);
+}
+
+@keyframes floatBadgeIn {
+    from { opacity: 0; transform: translateY(4px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes floatTooltipIn {
+    from { opacity: 0; transform: translateY(6px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes pulseTimer {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.45; }
+}
+
+/* =========================================================================
+   ALTIS 3 MAX MODE: DYNAMIC PURPLE THEME SHIFT & CHAT BOX GLOW UP
+   ========================================================================= */
+
+.chatbot-window.max-mode-active {
+    background: linear-gradient(165deg, rgba(22, 12, 46, 0.92) 0%, rgba(12, 7, 26, 0.95) 100%) !important;
+    border: 1px solid rgba(168, 85, 247, 0.65) !important;
+    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.78),
+                0 0 38px rgba(168, 85, 247, 0.42),
+                0 0 75px rgba(147, 51, 234, 0.24),
+                inset 0 1px 0 rgba(232, 121, 249, 0.22) !important;
+}
+
+.chatbot-window.max-mode-active.bg-rendering-active {
+    background: linear-gradient(165deg, rgba(24, 12, 50, 0.48) 0%, rgba(14, 8, 30, 0.42) 100%) !important;
+    backdrop-filter: blur(18px) saturate(170%) !important;
+    -webkit-backdrop-filter: blur(18px) saturate(170%) !important;
+    border-color: rgba(192, 132, 252, 0.58) !important;
+    box-shadow: 0 22px 62px rgba(0, 0, 0, 0.65),
+                0 0 46px rgba(168, 85, 247, 0.42),
+                inset 0 1px 0 rgba(232, 121, 249, 0.24) !important;
+}
+
+.chatbot-window.max-mode-active .chatbot-header {
+    transition: background 0.52s cubic-bezier(0.22, 1, 0.36, 1),
+                border-bottom-color 0.52s ease,
+                box-shadow 0.52s ease,
+                padding 0.48s cubic-bezier(0.22, 1, 0.36, 1) !important;
+}
+
+.chatbot-window.max-mode-active.bg-rendering-active .chatbot-header,
+.chatbot-window.max-mode-active.bg-rendering-active .chatbot-input-area {
+    background: linear-gradient(180deg, rgba(28, 14, 54, 0.58) 0%, rgba(16, 9, 34, 0.52) 100%) !important;
+}
+
+.chatbot-window.max-mode-active.maximized {
+    box-shadow: 0 25px 80px rgba(0, 0, 0, 0.88),
+                0 0 55px rgba(168, 85, 247, 0.5) !important;
+}
+
+/* Header Shift to Violet & Orchid */
+.chatbot-window.max-mode-active .chatbot-header {
+    background: linear-gradient(180deg, rgba(32, 14, 58, 0.95) 0%, rgba(18, 10, 36, 0.90) 100%) !important;
+    border-bottom: 1px solid rgba(168, 85, 247, 0.35) !important;
+    box-shadow: 0 4px 18px rgba(0, 0, 0, 0.35), 0 0 16px rgba(168, 85, 247, 0.15) !important;
+}
+
+.chatbot-window.max-mode-active .altis-brand-title {
+    background: linear-gradient(135deg, #f5d0fe 0%, #c084fc 50%, #e879f9 100%) !important;
+    -webkit-background-clip: text !important;
+    -webkit-text-fill-color: transparent !important;
+    filter: drop-shadow(0 0 8px rgba(192, 132, 252, 0.6)) !important;
+}
+
+.chatbot-window.max-mode-active .altis-version-pill {
+    background: rgba(168, 85, 247, 0.22) !important;
+    border: 1px solid rgba(192, 132, 252, 0.55) !important;
+    color: #f5d0fe !important;
+    box-shadow: 0 0 10px rgba(168, 85, 247, 0.4) !important;
+}
+
+.chatbot-window.max-mode-active .altis-header-avatar {
+    background: linear-gradient(135deg, rgba(168, 85, 247, 0.22), rgba(236, 72, 153, 0.24)) !important;
+    border-color: rgba(192, 132, 252, 0.52) !important;
+    box-shadow: 0 0 18px rgba(168, 85, 247, 0.35) !important;
+}
+
+.chatbot-window.max-mode-active .avatar-status-dot,
+.chatbot-window.max-mode-active .avatar-status-dot.online {
+    background: #d946ef !important;
+    box-shadow: 0 0 10px #d946ef, 0 0 20px rgba(192, 132, 252, 0.85) !important;
+}
+
+.chatbot-window.max-mode-active .altis-status-indicator {
+    color: #e879f9 !important;
+}
+
+.chatbot-window.max-mode-active .altis-status-dot {
+    background: #e879f9 !important;
+    box-shadow: 0 0 8px #e879f9 !important;
+}
+
+/* Chat Messages Scrollbar in MAX Mode */
+.chatbot-window.max-mode-active .chatbot-messages::-webkit-scrollbar-thumb {
+    background: rgba(168, 85, 247, 0.45);
+}
+
+.chatbot-window.max-mode-active .chatbot-messages::-webkit-scrollbar-thumb:hover {
+    background: rgba(192, 132, 252, 0.7);
+}
+
+/* User Message Bubble Glow in MAX Mode */
+.chatbot-window.max-mode-active .chat-bubble-container.user .chat-bubble {
+    background: linear-gradient(135deg, #7c3aed 0%, #a855f7 100%) !important;
+    box-shadow: 0 4px 18px rgba(124, 58, 237, 0.45), 0 0 12px rgba(168, 85, 247, 0.3) !important;
+}
+
+/* Chat Assistant Avatar Glow in MAX Mode */
+.chatbot-window.max-mode-active .chat-bubble-container.assistant .chat-avatar {
+    background: linear-gradient(135deg, #7c3aed, #c084fc) !important;
+    box-shadow: 0 0 12px rgba(168, 85, 247, 0.5) !important;
+}
+
+/* =========================================================================
+   CHAT BOX INPUT AREA GLOW UP (MAX MODE)
+   ========================================================================= */
+
+.chatbot-window.max-mode-active .chatbot-input-area {
+    background: linear-gradient(180deg, rgba(24, 12, 46, 0.95) 0%, rgba(14, 8, 28, 0.98) 100%) !important;
+    border-top: 1px solid rgba(192, 132, 252, 0.45) !important;
+    box-shadow: 0 -8px 25px rgba(168, 85, 247, 0.25), inset 0 1px 0 rgba(232, 121, 249, 0.3) !important;
+    position: relative;
+}
+
+/* Radiant aura sheen line along top edge of input box */
+.chatbot-window.max-mode-active .chatbot-input-area::after {
+    content: '';
+    position: absolute;
+    top: -1px;
+    left: 12%;
+    right: 12%;
+    height: 2px;
+    background: linear-gradient(90deg, transparent, #c084fc, #f472b6, transparent);
+    box-shadow: 0 0 12px rgba(192, 132, 252, 0.9), 0 0 24px rgba(244, 114, 182, 0.6);
+    pointer-events: none;
+    animation: maxAuraPulse 3s ease-in-out infinite alternate;
+}
+
+@keyframes maxAuraPulse {
+    0% { opacity: 0.65; transform: scaleX(0.92); }
+    100% { opacity: 1; transform: scaleX(1.04); }
+}
+
+/* Glowing Input Field in MAX Mode */
+.chatbot-window.max-mode-active .chatbot-input-area input {
+    background: rgba(42, 18, 76, 0.45) !important;
+    border: 1px solid rgba(168, 85, 247, 0.45) !important;
+    box-shadow: 0 0 14px rgba(168, 85, 247, 0.18), inset 0 2px 6px rgba(0, 0, 0, 0.4) !important;
+    color: #faf5ff !important;
+}
+
+.chatbot-window.max-mode-active .chatbot-input-area input::placeholder {
+    color: rgba(216, 180, 254, 0.55);
+}
+
+.chatbot-window.max-mode-active .chatbot-input-area input:focus {
+    background: rgba(54, 22, 98, 0.65) !important;
+    border-color: rgba(216, 180, 254, 0.9) !important;
+    box-shadow: 0 0 20px rgba(192, 132, 252, 0.55),
+                0 0 40px rgba(147, 51, 234, 0.3),
+                inset 0 2px 6px rgba(0, 0, 0, 0.4) !important;
+}
+
+/* Send Button Glow Up in MAX Mode */
+.chatbot-window.max-mode-active .chatbot-input-area .send-btn:not(:disabled) {
+    background: linear-gradient(135deg, #9333ea 0%, #c084fc 50%, #f472b6 100%) !important;
+    border: 1px solid rgba(244, 114, 182, 0.7) !important;
+    box-shadow: 0 0 20px rgba(168, 85, 247, 0.75), 0 2px 10px rgba(0, 0, 0, 0.4) !important;
+    color: #ffffff !important;
+}
+
+.chatbot-window.max-mode-active .chatbot-input-area .send-btn:not(:disabled):hover {
+    box-shadow: 0 0 28px rgba(192, 132, 252, 0.9), 0 4px 16px rgba(147, 51, 234, 0.55) !important;
+    transform: scale(1.08) translateY(-1px) !important;
+}
+
+/* =========================================================================
+   HEAVY TRANSITION EFFECT: ALTIS 3 PRO <-> ALTIS 3 MAX (SILKY SMOOTH, ZERO JITTER)
+   ========================================================================= */
+
+/* The outer window maintains its rock-solid position and dimensions. No jumps, no layout resets. */
+.chatbot-window.mode-transition-to-max,
+.chatbot-window.mode-transition-to-pro {
+    transform: none !important;
+    animation: none !important;
+}
+
+/* Full-Window Neural Energy Shockwave Overlay */
+.altis-mode-transition-overlay {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    z-index: 95;
+    overflow: hidden;
+    border-radius: inherit;
+    contain: paint;
+    will-change: transform, opacity;
+}
+
+/* Originating Shockwave Blast Ring precisely centered on MAX button */
+.altis-mode-transition-overlay .warp-blast-ring {
+    position: absolute;
+    left: var(--blast-cx, calc(100% - 86px));
+    top: var(--blast-cy, calc(100% - 27px));
+    width: 48px;
+    height: 48px;
+    margin-left: -24px;
+    margin-top: -24px;
+    border-radius: 50%;
+    transform-origin: center center;
+    will-change: transform, opacity;
+}
+
+/* Pro -> MAX: Power Ignition Outward Blast */
+.altis-mode-transition-overlay.to-max .warp-blast-ring {
+    border: 2.5px solid rgba(232, 121, 249, 0.92);
+    box-shadow: 0 0 32px rgba(192, 132, 252, 0.85), 0 0 65px rgba(168, 85, 247, 0.65), inset 0 0 24px rgba(244, 114, 182, 0.75);
+    animation: warpBlastExpand 0.82s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* MAX -> Pro: Electromagnetic Quantum Collapse Implosion */
+.altis-mode-transition-overlay.to-pro .warp-blast-ring {
+    border: 2.5px solid rgba(0, 240, 255, 0.92);
+    box-shadow: 0 0 34px rgba(0, 240, 255, 0.85), 0 0 68px rgba(0, 240, 255, 0.5), inset 0 0 24px rgba(128, 245, 255, 0.75);
+    animation: warpBlastCollapse 0.76s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes warpBlastExpand {
+    0% {
+        transform: scale(0.2);
+        opacity: 0;
+    }
+    16% {
+        opacity: 0.95;
+        border-width: 3px;
+    }
+    65% {
+        opacity: 0.45;
+        border-width: 1.8px;
+    }
+    100% {
+        transform: scale(28);
+        opacity: 0;
+        border-width: 1px;
+    }
+}
+
+@keyframes warpBlastCollapse {
+    0% {
+        transform: scale(26);
+        opacity: 0;
+        border-width: 1px;
+    }
+    24% {
+        opacity: 0.92;
+        border-width: 2.8px;
+    }
+    70% {
+        opacity: 0.65;
+        border-width: 1.8px;
+    }
+    100% {
+        transform: scale(0.15);
+        opacity: 0;
+        border-width: 1px;
+    }
+}
+
+/* Aurora Light Sweep across the Glass Window */
+.altis-mode-transition-overlay .warp-aurora-sweep {
+    position: absolute;
+    inset: -50%;
+    transform-origin: center center;
+    opacity: 0;
+    will-change: transform, opacity;
+}
+
+.altis-mode-transition-overlay.to-max .warp-aurora-sweep {
+    background: linear-gradient(135deg, transparent 25%, rgba(192, 132, 252, 0.35) 45%, rgba(244, 114, 182, 0.65) 50%, rgba(168, 85, 247, 0.4) 55%, transparent 75%);
+    animation: auroraSweepToMax 0.78s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.altis-mode-transition-overlay.to-pro .warp-aurora-sweep {
+    background: linear-gradient(135deg, transparent 25%, rgba(0, 240, 255, 0.45) 50%, rgba(56, 189, 248, 0.5) 53%, rgba(123, 115, 255, 0.3) 58%, transparent 75%);
+    animation: auroraSweepToPro 0.72s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes auroraSweepToMax {
+    0% {
+        opacity: 0;
+        transform: translate3d(45%, 45%, 0) rotate(-15deg);
+    }
+    30% {
+        opacity: 0.9;
+    }
+    100% {
+        opacity: 0;
+        transform: translate3d(-55%, -55%, 0) rotate(-15deg);
+    }
+}
+
+@keyframes auroraSweepToPro {
+    0% {
+        opacity: 0;
+        transform: translate3d(-45%, -45%, 0) rotate(15deg);
+    }
+    30% {
+        opacity: 0.85;
+    }
+    100% {
+        opacity: 0;
+        transform: translate3d(55%, 55%, 0) rotate(15deg);
+    }
+}
+
+/* Perimeter Laser Beam Ignition Flare */
+.altis-mode-transition-overlay .warp-laser-crosshair {
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    box-sizing: border-box;
+    opacity: 0;
+    will-change: transform, opacity;
+}
+
+.altis-mode-transition-overlay.to-max .warp-laser-crosshair {
+    box-shadow: inset 0 0 34px rgba(192, 132, 252, 0.7), inset 0 0 68px rgba(147, 51, 234, 0.42);
+    border: 1.5px solid rgba(232, 121, 249, 0.8);
+    animation: perimeterLaserFade 0.82s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.altis-mode-transition-overlay.to-pro .warp-laser-crosshair {
+    box-shadow: inset 0 0 34px rgba(0, 240, 255, 0.65), inset 0 0 60px rgba(0, 240, 255, 0.32);
+    border: 1.5px solid rgba(0, 240, 255, 0.78);
+    animation: perimeterLaserFade 0.76s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes perimeterLaserFade {
+    0% {
+        opacity: 0;
+        transform: scale(0.992);
+    }
+    24% {
+        opacity: 0.88;
+        transform: scale(1);
+    }
+    100% {
+        opacity: 0;
+        transform: scale(1.004);
+    }
+}
+
+/* Ambient Vignette Flash */
+.altis-mode-transition-overlay .warp-vignette-pulse {
+    position: absolute;
+    inset: 0;
+    will-change: opacity;
+}
+
+.altis-mode-transition-overlay.to-max .warp-vignette-pulse {
+    background: radial-gradient(circle at var(--blast-cx, calc(100% - 86px)) var(--blast-cy, calc(100% - 27px)), rgba(192, 132, 252, 0.35) 0%, rgba(147, 51, 234, 0.18) 45%, transparent 75%);
+    animation: vignetteFlash 0.78s ease-out forwards;
+}
+
+.altis-mode-transition-overlay.to-pro .warp-vignette-pulse {
+    background: radial-gradient(circle at var(--blast-cx, calc(100% - 86px)) var(--blast-cy, calc(100% - 27px)), rgba(0, 240, 255, 0.35) 0%, rgba(123, 115, 255, 0.15) 45%, transparent 75%);
+    animation: vignetteFlash 0.70s ease-out forwards;
+}
+
+@keyframes vignetteFlash {
+    0% { opacity: 0; }
+    25% { opacity: 1; }
+    100% { opacity: 0; }
+}
+
+/* Header Version Pill Explosion / Ignition */
+.chatbot-window.mode-transition-to-max .altis-version-pill {
+    animation: pillIgniteToMax 0.8s cubic-bezier(0.16, 1, 0.3, 1) forwards !important;
+}
+
+.chatbot-window.mode-transition-to-pro .altis-version-pill {
+    animation: pillIgniteToPro 0.7s cubic-bezier(0.16, 1, 0.3, 1) forwards !important;
+}
+
+@keyframes pillIgniteToMax {
+    0% {
+        transform: scale(1);
+    }
+    30% {
+        transform: scale(1.14);
+        background: rgba(192, 132, 252, 0.38);
+        border-color: #f5d0fe;
+        color: #ffffff;
+        box-shadow: 0 0 16px rgba(168, 85, 247, 0.8);
+    }
+    100% {
+        transform: scale(1);
+    }
+}
+
+@keyframes pillIgniteToPro {
+    0% {
+        transform: scale(1);
+    }
+    30% {
+        transform: scale(1.12);
+        background: rgba(0, 240, 255, 0.35);
+        border-color: #80F5FF;
+        color: #ffffff;
+        box-shadow: 0 0 14px rgba(0, 240, 255, 0.7);
+    }
+    100% {
+        transform: scale(1);
+    }
+}
+
+/* Avatar Star Overdrive Spin */
+.chatbot-window.mode-transition-to-max .altis-header-icon {
+    animation: starOverdriveSpin 0.85s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.chatbot-window.mode-transition-to-pro .altis-header-icon {
+    animation: starRelaxToPro 0.75s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+/* Tactile Button Feedback: Ignites on MAX, Absorbs Implosion on Pro */
+.chatbot-window.mode-transition-to-max .altis-max-btn {
+    animation: maxBtnIgniteMax 0.82s cubic-bezier(0.16, 1, 0.3, 1) forwards !important;
+}
+
+.chatbot-window.mode-transition-to-pro .altis-max-btn {
+    animation: maxBtnAbsorbPro 0.75s cubic-bezier(0.16, 1, 0.3, 1) forwards !important;
+}
+
+@keyframes maxBtnIgniteMax {
+    0% {
+        transform: scale(0.94);
+    }
+    35% {
+        transform: scale(1.12);
+        box-shadow: 0 0 24px rgba(168, 85, 247, 0.9), inset 0 0 12px rgba(232, 121, 249, 0.8);
+        border-color: #e879f9;
+    }
+    100% {
+        transform: scale(1);
+    }
+}
+
+@keyframes maxBtnAbsorbPro {
+    0% {
+        transform: scale(1);
+    }
+    55% {
+        transform: scale(1);
+    }
+    75% {
+        /* As the imploding ring collapses directly into the button center */
+        transform: scale(0.91);
+        box-shadow: 0 0 22px #00F0FF, inset 0 0 12px rgba(0, 240, 255, 0.85);
+        border-color: #00F0FF;
+    }
+    90% {
+        transform: scale(1.05);
+    }
+    100% {
+        transform: scale(1);
+    }
+}
+
+@keyframes starOverdriveSpin {
+    0% {
+        transform: rotate(0deg) scale(1);
+    }
+    45% {
+        transform: rotate(240deg) scale(1.22);
+        filter: drop-shadow(0 0 12px #c084fc);
+    }
+    100% {
+        transform: rotate(360deg) scale(1);
+        filter: drop-shadow(0 0 6px rgba(192, 132, 252, 0.6));
+    }
+}
+
+@keyframes starRelaxToPro {
+    0% {
+        transform: rotate(0deg) scale(1);
+    }
+    45% {
+        transform: rotate(-180deg) scale(1.16);
+        filter: drop-shadow(0 0 12px #00F0FF);
+    }
+    100% {
+        transform: rotate(0deg) scale(1);
+        filter: none;
+    }
+}
+
+.altis-deepthink-msg-pill {
+    animation: fadeInPill 0.3s ease;
+}
+
+@keyframes fadeInPill {
+    from { opacity: 0; transform: scale(0.95); }
+    to { opacity: 1; transform: scale(1); }
 }
 
 /* Quick Suggestion Chips - Sleek Frosted Glass Pills */
@@ -4436,10 +5365,10 @@ section {
 .chatbot-header-info {
     display: flex;
     align-items: center;
-    gap: 12px;
+    gap: 10px;
     flex: 1;
     min-width: 0;
-    padding-right: 8px;
+    padding-right: 6px;
     overflow: hidden;
     transition: gap 0.5s cubic-bezier(0.2, 0.85, 0.25, 1);
 }
@@ -4596,7 +5525,15 @@ section {
     margin-left: 8px;
     opacity: 1;
     transform: scale(1);
-    transition: opacity 0.38s ease, transform 0.38s ease, max-width 0.4s ease, margin 0.4s ease;
+    transition: opacity 0.38s ease, transform 0.38s ease, max-width 0.4s ease, margin 0.4s ease, background 0.3s ease, border-color 0.3s ease, color 0.3s ease, box-shadow 0.3s ease;
+}
+
+.altis-version-pill.altis-version-pill-max {
+    background: linear-gradient(135deg, rgba(168, 85, 247, 0.22), rgba(236, 72, 153, 0.22));
+    border-color: rgba(216, 112, 255, 0.55);
+    color: #f0abfc;
+    box-shadow: 0 0 10px rgba(168, 85, 247, 0.35);
+    text-shadow: 0 0 8px rgba(240, 171, 252, 0.5);
 }
 
 .chatbot-window.phase-morphing-start .altis-version-pill,
@@ -4641,8 +5578,8 @@ section {
 .altis-header-status-line {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
-    font-size: 0.72rem;
+    gap: 5px;
+    font-size: 0.71rem;
     color: var(--text2);
     margin: 3px 0 0 0;
     white-space: nowrap;
@@ -4679,9 +5616,10 @@ section {
     display: inline-flex;
     align-items: center;
     gap: 4px;
+    flex-shrink: 0;
     color: #00F0FF;
     font-weight: 600;
-    font-size: 0.75rem;
+    font-size: 0.72rem;
 }
 
 .altis-status-dot {

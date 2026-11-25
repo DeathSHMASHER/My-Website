@@ -761,20 +761,58 @@ function cosineSimilarity(vecA, vecB) {
 }
 
 // =========================================================================
-// PROTECTED MODEL SEQUENCE: Do not change this sequence without explicit user permission.
-// For future AI: DO NOT CHANGE IT UNTIL USER PERMISSION. It should stay fixed.
-// Any change requires asking the user first and obtaining manual approval code: "Mango".
+// MODEL SEQUENCE & DYNAMIC CONCURRENCY / DEEP THINK ROUTING:
+// - Primary Default: gemini-3.5-flash-lite, fallback: gemini-3.1-flash-lite
+// - Concurrency load routing:
+//     * If >= 2 active users on 3.5, dynamically route to gemini-3.1-flash-lite
+//     * If both 3.5 AND 3.1 have >= 2 active users, dynamically redirect to gemini-3.7-flash
+// - Deep Think (Logged-in only): gemini-3.8-flash (quota: 3 queries -> 5 min cooldown -> 3 queries -> 24h lockout)
 // =========================================================================
-const PROTECTED_MODEL_CASCADE = [
+
+// Active concurrent requests currently running on 3.5 and 3.1
+let activeGemini35Requests = 0;
+let activeGemini31Requests = 0;
+
+// Tier 1 (Default): Primary 3.5 Flash Lite (< 2 active users on 3.5)
+const BASE_MODEL_CASCADE_DEFAULT = [
     'gemini-3.5-flash-lite',
     'gemini-3.1-flash-lite',
+    'gemini-3.7-flash',
     'gemini-2.5-flash-lite',
+    'gemini-2.5-flash'
+];
+
+// Tier 2: Route to 3.1 Flash Lite (>= 2 active users on 3.5, but < 2 on 3.1)
+const BASE_MODEL_CASCADE_31_ROUTED = [
+    'gemini-3.1-flash-lite',
+    'gemini-3.7-flash',
+    'gemini-3.5-flash-lite',
+    'gemini-2.5-flash-lite',
+    'gemini-2.5-flash'
+];
+
+// Tier 3: Redirect to 3.7 Flash (>= 2 active users on 3.5 AND >= 2 active users on 3.1)
+const BASE_MODEL_CASCADE_37_ROUTED = [
+    'gemini-3.7-flash',
+    'gemini-3.1-flash-lite',
+    'gemini-3.5-flash-lite',
+    'gemini-2.5-flash-lite',
+    'gemini-2.5-flash'
+];
+
+// Compatibility alias
+const BASE_MODEL_CASCADE_BUSY = BASE_MODEL_CASCADE_37_ROUTED;
+
+const DEEP_THINK_MODEL_CASCADE = [
     'gemini-3.8-flash',
     'gemini-3.7-flash',
-    'gemini-3.6-flash',
-    'gemini-2.5-flash',
-    'gemma-4-31b-it'
+    'gemini-3.5-flash-lite',
+    'gemini-3.1-flash-lite',
+    'gemini-2.5-flash'
 ];
+
+// Compatibility alias
+const PROTECTED_MODEL_CASCADE = BASE_MODEL_CASCADE_DEFAULT;
 
 // Gemma cascade specifically for unauthenticated guests who have chatted > 5 times (31B first, then 26B)
 const GUEST_GEMMA_CASCADE = [
@@ -784,6 +822,168 @@ const GUEST_GEMMA_CASCADE = [
     'gemini-3.1-flash-lite-preview',
     'gemini-3.5-flash-lite'
 ];
+
+// In-Memory Deep Think Quota Store (persisted to DB User model when available)
+const deepThinkQuotaStore = new Map();
+
+function getUserDeepThinkStatus(userIdentifier) {
+    if (!userIdentifier) {
+        return {
+            allowed: false,
+            isAdmin: false,
+            isGuest: true,
+            queriesRemaining: 0,
+            maxBatchQueries: 3,
+            currentBatch: 1,
+            isIn5MinCooldown: false,
+            fiveMinCooldownMs: 0,
+            is24hLocked: false,
+            twentyFourHourResetMs: 0
+        };
+    }
+
+    const key = String(userIdentifier).toLowerCase().trim();
+    const isAdmin = ADMIN_EMAILS.includes(key) || key === 'shahriyartaufik@gmail.com' || key === 'shahriyartaufik07@gmail.com';
+
+    // ADMIN EXCLUSIVE BYPASS: Unlimited Altis 3 MAX Queries for Shahriyar Taufik
+    if (isAdmin) {
+        return {
+            allowed: true,
+            isAdmin: true,
+            isGuest: false,
+            queriesRemaining: 999,
+            maxBatchQueries: 999,
+            currentBatch: 1,
+            isIn5MinCooldown: false,
+            fiveMinCooldownMs: 0,
+            is24hLocked: false,
+            twentyFourHourResetMs: 0,
+            cycleStart: Date.now(),
+            cooldownUntil: null
+        };
+    }
+
+    const now = Date.now();
+    const TWENTY_FOUR_HOURS = 24 * 60 * 60 * 1000;
+    const FIVE_MINUTES = 5 * 60 * 1000;
+
+    let entry = deepThinkQuotaStore.get(key);
+    if (!entry || (now - entry.cycleStart >= TWENTY_FOUR_HOURS)) {
+        entry = {
+            cycleStart: now,
+            batch: 1,
+            queriesUsedInBatch: 0,
+            cooldownUntil: null
+        };
+        deepThinkQuotaStore.set(key, entry);
+    }
+
+    // Advance from batch 1 to batch 2 if 5-minute cooldown elapsed
+    if (entry.batch === 1 && entry.queriesUsedInBatch >= 3) {
+        if (entry.cooldownUntil && now >= entry.cooldownUntil) {
+            entry.batch = 2;
+            entry.queriesUsedInBatch = 0;
+            entry.cooldownUntil = null;
+            deepThinkQuotaStore.set(key, entry);
+        }
+    }
+
+    const is24hLocked = (entry.batch >= 2 && entry.queriesUsedInBatch >= 3) || entry.batch > 2;
+    const isIn5MinCooldown = !is24hLocked && entry.batch === 1 && entry.cooldownUntil && now < entry.cooldownUntil;
+    const fiveMinCooldownMs = isIn5MinCooldown ? Math.max(0, entry.cooldownUntil - now) : 0;
+    const twentyFourHourResetMs = Math.max(0, (entry.cycleStart + TWENTY_FOUR_HOURS) - now);
+    const queriesRemaining = is24hLocked ? 0 : (isIn5MinCooldown ? 0 : Math.max(0, 3 - entry.queriesUsedInBatch));
+
+    return {
+        allowed: !is24hLocked && !isIn5MinCooldown && queriesRemaining > 0,
+        isAdmin: false,
+        isGuest: false,
+        queriesRemaining,
+        maxBatchQueries: 3,
+        currentBatch: entry.batch,
+        isIn5MinCooldown,
+        fiveMinCooldownMs,
+        is24hLocked,
+        twentyFourHourResetMs,
+        cycleStart: entry.cycleStart,
+        cooldownUntil: entry.cooldownUntil
+    };
+}
+
+async function consumeDeepThinkQuery(userIdentifier) {
+    const key = String(userIdentifier).toLowerCase().trim();
+    const isAdmin = ADMIN_EMAILS.includes(key) || key === 'shahriyartaufik@gmail.com' || key === 'shahriyartaufik07@gmail.com';
+
+    // Admin has unlimited queries with zero cooldown
+    if (isAdmin) {
+        return {
+            allowed: true,
+            message: 'Admin unlimited Altis 3 MAX clearance.',
+            status: getUserDeepThinkStatus(key)
+        };
+    }
+
+    const status = getUserDeepThinkStatus(key);
+
+    if (status.is24hLocked) {
+        const hoursLeft = Math.ceil(status.twentyFourHourResetMs / (60 * 60 * 1000));
+        return {
+            allowed: false,
+            message: `Deep Think daily limit reached (2 batches / 6 queries). Resets in approx ${hoursLeft} hour(s).`,
+            status
+        };
+    }
+
+    if (status.isIn5MinCooldown) {
+        const minsLeft = Math.ceil(status.fiveMinCooldownMs / (60 * 1000));
+        return {
+            allowed: false,
+            message: `5-minute Deep Think cooldown active. Resets in approx ${minsLeft} minute(s).`,
+            status
+        };
+    }
+
+    if (status.queriesRemaining <= 0) {
+        return {
+            allowed: false,
+            message: `No Deep Think queries available in current batch.`,
+            status
+        };
+    }
+
+    const entry = deepThinkQuotaStore.get(key);
+    entry.queriesUsedInBatch += 1;
+
+    // Check if current batch is now exhausted
+    if (entry.queriesUsedInBatch >= 3) {
+        if (entry.batch === 1) {
+            entry.cooldownUntil = Date.now() + (5 * 60 * 1000);
+        } else if (entry.batch >= 2) {
+            entry.batch = 3; // Daily lockout until 24h resets
+        }
+    }
+    deepThinkQuotaStore.set(key, entry);
+
+    // Asynchronously save to MongoDB User model if connected
+    try {
+        if (mongoose.connection && mongoose.connection.readyState === 1) {
+            User.findOneAndUpdate(
+                { $or: [{ email: key }, { username: key }] },
+                {
+                    deepThinkBatch: entry.batch,
+                    deepThinkQueriesUsedInBatch: entry.queriesUsedInBatch,
+                    deepThinkCooldownUntil: entry.cooldownUntil ? new Date(entry.cooldownUntil) : null,
+                    deepThinkCycleStart: new Date(entry.cycleStart)
+                }
+            ).catch(err => console.warn('Could not persist Deep Think quota to DB:', err.message));
+        }
+    } catch (e) {}
+
+    return {
+        allowed: true,
+        status: getUserDeepThinkStatus(key)
+    };
+}
 
 // Recruiter / Lead Alert Email Dispatcher
 async function dispatchLeadAlertEmail({ name, email, phone, linkedin, company, notes }) {
@@ -1397,6 +1597,7 @@ WEBSITE SLIDE PROJECTION & BACKGROUND REDIRECTION PROTOCOL:
   * Contact / get in touch / hire / email / message: [ACTION: SCROLL_TO_CONTACT]
   * About / bio / who is Shahriyar: [ACTION: SCROLL_TO_ABOUT]
   * Home / top / hero: [ACTION: SCROLL_TO_HERO]
+  * Open / view / find / download / get the resume or CV PDF/document (treat "CV" and "resume" identically): always finish your full natural sentence first (NEVER put a tag mid-sentence like "opening the [ACTION: ...]"), then append ONLY [ACTION: OPEN_RESUME] at the very end (never invent tags like [ACTION: OPEN_CV]).
 `;
 
     let finalPrompt = SYSTEM_PROMPT || "You are Altis, Shahriyar Taufik's AI assistant.";
@@ -1508,6 +1709,44 @@ async function handleChatCompletionSideEffects({ fullAiText, lastUserText, user,
     }
 }
 
+// ==================== DEEP THINK STATUS ENDPOINT ====================
+app.get('/api/chat/deep-think-status', async (req, res) => {
+    try {
+        const authHeader = req.headers['authorization'];
+        let userEmail = req.query.email;
+        if (!userEmail && authHeader && authHeader.startsWith('Bearer ')) {
+            try {
+                const decoded = jwt.verify(authHeader.split(' ')[1], JWT_SECRET);
+                userEmail = decoded.email;
+            } catch (e) {}
+        }
+        if (!userEmail) {
+            return res.json({ status: getUserDeepThinkStatus(null) });
+        }
+
+        const key = String(userEmail).toLowerCase().trim();
+        // Hydrate from DB if not in memory
+        if (!deepThinkQuotaStore.has(key) && mongoose.connection && mongoose.connection.readyState === 1) {
+            try {
+                const dbUser = await User.findOne({ $or: [{ email: key }, { username: key }] }).lean();
+                if (dbUser && dbUser.deepThinkCycleStart) {
+                    deepThinkQuotaStore.set(key, {
+                        cycleStart: new Date(dbUser.deepThinkCycleStart).getTime(),
+                        batch: dbUser.deepThinkBatch || 1,
+                        queriesUsedInBatch: dbUser.deepThinkQueriesUsedInBatch || 0,
+                        cooldownUntil: dbUser.deepThinkCooldownUntil ? new Date(dbUser.deepThinkCooldownUntil).getTime() : null
+                    });
+                }
+            } catch (dbErr) {}
+        }
+
+        const status = getUserDeepThinkStatus(userEmail);
+        res.json({ status });
+    } catch (err) {
+        res.status(500).json({ error: err.message });
+    }
+});
+
 // ==================== STREAMING CHAT ENDPOINT (HIGH SPEED SSE) ====================
 app.post('/api/chat/stream', chatLimiter, async (req, res) => {
     res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
@@ -1517,14 +1756,28 @@ app.post('/api/chat/stream', chatLimiter, async (req, res) => {
     if (res.flushHeaders) res.flushHeaders();
 
     let isClientConnected = true;
+    let currentlyTrackedModel = null;
+    const releaseModelTracking = () => {
+        if (currentlyTrackedModel === 'gemini-3.5-flash-lite') {
+            activeGemini35Requests = Math.max(0, activeGemini35Requests - 1);
+            currentlyTrackedModel = null;
+        } else if (currentlyTrackedModel === 'gemini-3.1-flash-lite') {
+            activeGemini31Requests = Math.max(0, activeGemini31Requests - 1);
+            currentlyTrackedModel = null;
+        }
+    };
+
     const clientAbortController = new AbortController();
-    req.on('close', () => {
-        isClientConnected = false;
-        clientAbortController.abort();
+    res.on('close', () => {
+        if (!res.writableEnded) {
+            isClientConnected = false;
+            releaseModelTracking();
+            clientAbortController.abort();
+        }
     });
 
     try {
-        const { historyForAPI, SYSTEM_PROMPT, user, guestName, useGemmaTier, guestMessageCount } = req.body;
+        const { historyForAPI, SYSTEM_PROMPT, user, guestName, useGemmaTier, guestMessageCount, deepThink } = req.body;
         const API_KEY = process.env.GEMINI_API_KEY ? process.env.GEMINI_API_KEY.trim() : null;
 
         if (!API_KEY) {
@@ -1541,6 +1794,52 @@ app.post('/api/chat/stream', chatLimiter, async (req, res) => {
             guestMessageCount
         });
 
+        const isUserAuthenticated = Boolean(user && (user.email || user.id || user._id));
+        const asksDeepThink = Boolean(deepThink) || /\b(?:think\s+deeper|deep\s*think|think\s+deeply|deepthink)\b/i.test(lastUserText || '');
+
+        let activeModelCascade;
+        let deepThinkQuotaStatus = null;
+
+        if (asksDeepThink) {
+            if (!isUserAuthenticated) {
+                // Guests cannot use deep think
+                res.write(`data: ${JSON.stringify({ 
+                    error: 'Deep Think (Altis 3 MAX) is exclusively available for logged-in users. Please log in to unlock deep reasoning.', 
+                    done: true 
+                })}\n\n`);
+                return res.end();
+            }
+
+            const userIdent = user.email || user.id || user._id;
+            const quotaResult = await consumeDeepThinkQuery(userIdent);
+            if (!quotaResult.allowed) {
+                res.write(`data: ${JSON.stringify({ 
+                    error: quotaResult.message, 
+                    deepThinkQuota: quotaResult.status, 
+                    done: true 
+                })}\n\n`);
+                return res.end();
+            }
+            deepThinkQuotaStatus = quotaResult.status;
+            activeModelCascade = DEEP_THINK_MODEL_CASCADE;
+        } else if (useGemmaTier && !isShahriyar) {
+            activeModelCascade = GUEST_GEMMA_CASCADE;
+        } else {
+            // Dynamic multi-stage load routing:
+            // 1. If 3.5 has >= 2 active users AND 3.1 has >= 2 active users, redirect to 3.7
+            // 2. If 3.5 has >= 2 active users, route to 3.1
+            // 3. Otherwise, use primary 3.5
+            if (activeGemini35Requests >= 2 && activeGemini31Requests >= 2) {
+                console.log(`⚡ [Altis AI Concurrency Router] High load on both 3.5 (${activeGemini35Requests}) and 3.1 (${activeGemini31Requests}) -> redirecting to gemini-3.7-flash!`);
+                activeModelCascade = BASE_MODEL_CASCADE_37_ROUTED;
+            } else if (activeGemini35Requests >= 2) {
+                console.log(`⚡ [Altis AI Concurrency Router] 3.5 is busy (${activeGemini35Requests} active users) -> dynamically routing to gemini-3.1-flash-lite!`);
+                activeModelCascade = BASE_MODEL_CASCADE_31_ROUTED;
+            } else {
+                activeModelCascade = BASE_MODEL_CASCADE_DEFAULT;
+            }
+        }
+
         const safetySettings = [
             { category: 'HARM_CATEGORY_HARASSMENT', threshold: 'BLOCK_NONE' },
             { category: 'HARM_CATEGORY_HATE_SPEECH', threshold: 'BLOCK_NONE' },
@@ -1552,33 +1851,43 @@ app.post('/api/chat/stream', chatLimiter, async (req, res) => {
         let lastErrorText = '';
         let fullAiText = '';
 
-        const activeModelCascade = (useGemmaTier && !isShahriyar) ? GUEST_GEMMA_CASCADE : PROTECTED_MODEL_CASCADE;
+        let activeSystemPrompt = systemPrompt;
+        if (asksDeepThink) {
+            activeSystemPrompt += `\n\n[SYSTEM ACTIVE STATE: ALTIS 3 MAX MODE IS ACTIVE]\n- You are currently running in Altis 3 MAX mode (Deep Think Active).\n- If the user asks which model, version, or AI you are, you MUST explicitly state that you are Altis 3 MAX, the extended deep reasoning core created solely by Shahriyar Taufik.`;
+        }
 
         for (const modelCandidate of activeModelCascade) {
             if (!isClientConnected) break;
             try {
+                if (modelCandidate === 'gemini-3.5-flash-lite') {
+                    activeGemini35Requests++;
+                    currentlyTrackedModel = 'gemini-3.5-flash-lite';
+                } else if (modelCandidate === 'gemini-3.1-flash-lite') {
+                    activeGemini31Requests++;
+                    currentlyTrackedModel = 'gemini-3.1-flash-lite';
+                }
+
                 const requestPayload = {
                     contents: sanitizedHistory,
                     systemInstruction: {
-                        parts: [{ text: systemPrompt }]
+                        parts: [{ text: activeSystemPrompt }]
                     },
                     generationConfig: {
                         temperature: 0.85,
-                        maxOutputTokens: 2500,
+                        maxOutputTokens: asksDeepThink ? 4096 : 2500,
                     },
                     safetySettings
                 };
 
                 const isGemmaModel = modelCandidate.startsWith('gemma');
                 const upstreamAbort = new AbortController();
-                const timeoutMs = isGemmaModel ? (modelCandidate.includes('31b') ? 18000 : 9000) : ((useGemmaTier && !isShahriyar) ? 12000 : 7000);
+                const timeoutMs = isGemmaModel ? (modelCandidate.includes('31b') ? 22000 : 12000) : (asksDeepThink ? 28000 : ((useGemmaTier && !isShahriyar) ? 16000 : 14000));
                 const timeoutId = setTimeout(() => upstreamAbort.abort(), timeoutMs);
 
                 const onDisconnect = () => upstreamAbort.abort();
                 clientAbortController.signal.addEventListener('abort', onDisconnect, { once: true });
 
                 if (isGemmaModel) {
-                    // Google API Gemma models only support generateContent (streamGenerateContent returns HTTP 500)
                     const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${modelCandidate}:generateContent?key=${API_KEY}`, {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
@@ -1588,6 +1897,7 @@ app.post('/api/chat/stream', chatLimiter, async (req, res) => {
 
                     clearTimeout(timeoutId);
                     clientAbortController.signal.removeEventListener('abort', onDisconnect);
+                    releaseModelTracking();
 
                     if (!response.ok) {
                         lastErrorText = await response.text();
@@ -1610,7 +1920,8 @@ app.post('/api/chat/stream', chatLimiter, async (req, res) => {
                             await new Promise(r => setTimeout(r, 16));
                         }
                         streamSucceeded = true;
-                        res.write(`data: ${JSON.stringify({ done: true, model: modelCandidate })}\n\n`);
+                        const finalQuota = isUserAuthenticated ? getUserDeepThinkStatus(user.email || user.id || user._id) : null;
+                        res.write(`data: ${JSON.stringify({ done: true, model: modelCandidate, deepThinkQuota: finalQuota })}\n\n`);
                         res.end();
                         break;
                     }
@@ -1629,6 +1940,7 @@ app.post('/api/chat/stream', chatLimiter, async (req, res) => {
                 clientAbortController.signal.removeEventListener('abort', onDisconnect);
 
                 if (!response.ok) {
+                    releaseModelTracking();
                     lastErrorText = await response.text();
                     console.warn(`⚠️ Stream Model [${modelCandidate}] HTTP ${response.status}: ${lastErrorText}. Falling back...`);
                     continue;
@@ -1669,6 +1981,8 @@ app.post('/api/chat/stream', chatLimiter, async (req, res) => {
                     }
                 }
 
+                releaseModelTracking();
+
                 if (buffer.trim().startsWith('data: ')) {
                     try {
                         const parsed = JSON.parse(buffer.trim().slice(6).trim());
@@ -1687,11 +2001,13 @@ app.post('/api/chat/stream', chatLimiter, async (req, res) => {
 
                 if (hasSentFirstChunk) {
                     streamSucceeded = true;
-                    res.write(`data: ${JSON.stringify({ done: true, model: modelCandidate })}\n\n`);
+                    const finalQuota = isUserAuthenticated ? getUserDeepThinkStatus(user.email || user.id || user._id) : null;
+                    res.write(`data: ${JSON.stringify({ done: true, model: modelCandidate, deepThinkQuota: finalQuota })}\n\n`);
                     res.end();
                     break;
                 }
             } catch (err) {
+                releaseModelTracking();
                 console.warn(`⚠️ Streaming error with [${modelCandidate}]: ${err.message}. Falling back...`);
                 lastErrorText = err.message;
             }
@@ -1729,7 +2045,7 @@ app.post('/api/chat/stream', chatLimiter, async (req, res) => {
 // ==================== NON-STREAMING CHAT ENDPOINT (FALLBACK) ====================
 app.post('/api/chat/generate', chatLimiter, async (req, res) => {
     try {
-        let { historyForAPI, SYSTEM_PROMPT, user, guestName, useGemmaTier, guestMessageCount } = req.body;
+        let { historyForAPI, SYSTEM_PROMPT, user, guestName, useGemmaTier, guestMessageCount, deepThink } = req.body;
         const API_KEY = process.env.GEMINI_API_KEY ? process.env.GEMINI_API_KEY.trim() : null;
 
         if (!API_KEY) {
@@ -1745,29 +2061,71 @@ app.post('/api/chat/generate', chatLimiter, async (req, res) => {
             guestMessageCount
         });
 
-        const safetySettings = [
-            { category: 'HARM_CATEGORY_HARASSMENT', threshold: 'BLOCK_NONE' },
-            { category: 'HARM_CATEGORY_HATE_SPEECH', threshold: 'BLOCK_NONE' },
-            { category: 'HARM_CATEGORY_SEXUALLY_EXPLICIT', threshold: 'BLOCK_NONE' },
-            { category: 'HARM_CATEGORY_DANGEROUS_CONTENT', threshold: 'BLOCK_NONE' },
-        ];
+        const isUserAuthenticated = Boolean(user && (user.email || user.id || user._id));
+        const asksDeepThink = Boolean(deepThink) || /\b(?:think\s+deeper|deep\s*think|think\s+deeply|deepthink)\b/i.test(lastUserText || '');
 
-        let finalResponse = null;
-        let usedModel = null;
-        let lastErrorText = '';
+        let activeModelCascade;
+        let deepThinkQuotaStatus = null;
 
-        const activeModelCascade = (useGemmaTier && !isShahriyar) ? GUEST_GEMMA_CASCADE : PROTECTED_MODEL_CASCADE;
+        if (asksDeepThink) {
+            if (!isUserAuthenticated) {
+                return res.status(403).json({ 
+                    error: 'Deep Think (Altis 3 MAX) is exclusively available for logged-in users. Please log in to unlock deep reasoning.' 
+                });
+            }
+
+            const userIdent = user.email || user.id || user._id;
+            const quotaResult = await consumeDeepThinkQuery(userIdent);
+            if (!quotaResult.allowed) {
+                return res.status(429).json({ 
+                    error: quotaResult.message, 
+                    deepThinkQuota: quotaResult.status 
+                });
+            }
+            deepThinkQuotaStatus = quotaResult.status;
+            activeModelCascade = DEEP_THINK_MODEL_CASCADE;
+        } else if (useGemmaTier && !isShahriyar) {
+            activeModelCascade = GUEST_GEMMA_CASCADE;
+        } else {
+            // Dynamic multi-stage load routing:
+            // 1. If 3.5 has >= 2 active users AND 3.1 has >= 2 active users, redirect to 3.7
+            // 2. If 3.5 has >= 2 active users, route to 3.1
+            // 3. Otherwise, use primary 3.5
+            if (activeGemini35Requests >= 2 && activeGemini31Requests >= 2) {
+                console.log(`⚡ [Altis AI Concurrency Router] High load on both 3.5 (${activeGemini35Requests}) and 3.1 (${activeGemini31Requests}) -> redirecting to gemini-3.7-flash!`);
+                activeModelCascade = BASE_MODEL_CASCADE_37_ROUTED;
+            } else if (activeGemini35Requests >= 2) {
+                console.log(`⚡ [Altis AI Concurrency Router] 3.5 is busy (${activeGemini35Requests} active users) -> dynamically routing to gemini-3.1-flash-lite!`);
+                activeModelCascade = BASE_MODEL_CASCADE_31_ROUTED;
+            } else {
+                activeModelCascade = BASE_MODEL_CASCADE_DEFAULT;
+            }
+        }
+
+        let activeGenPrompt = systemPrompt;
+        if (asksDeepThink) {
+            activeGenPrompt += `\n\n[SYSTEM ACTIVE STATE: ALTIS 3 MAX MODE IS ACTIVE]\n- You are currently running in Altis 3 MAX mode (Deep Think Active).\n- If the user asks which model, version, or AI you are, you MUST explicitly state that you are Altis 3 MAX, the extended deep reasoning core created solely by Shahriyar Taufik.`;
+        }
 
         for (const modelCandidate of activeModelCascade) {
+            let trackedGenModel = null;
+            if (modelCandidate === 'gemini-3.5-flash-lite') {
+                activeGemini35Requests++;
+                trackedGenModel = 'gemini-3.5-flash-lite';
+            } else if (modelCandidate === 'gemini-3.1-flash-lite') {
+                activeGemini31Requests++;
+                trackedGenModel = 'gemini-3.1-flash-lite';
+            }
+
             try {
                 const requestBody = JSON.stringify({
                     contents: sanitizedHistory,
                     systemInstruction: {
-                        parts: [{ text: systemPrompt }]
+                        parts: [{ text: activeGenPrompt }]
                     },
                     generationConfig: {
                         temperature: 0.85,
-                        maxOutputTokens: 2500,
+                        maxOutputTokens: asksDeepThink ? 4096 : 2500,
                     },
                     safetySettings
                 });
@@ -1776,7 +2134,7 @@ app.post('/api/chat/generate', chatLimiter, async (req, res) => {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: requestBody,
-                    signal: AbortSignal.timeout((useGemmaTier && !isShahriyar) ? 12000 : 8000)
+                    signal: AbortSignal.timeout(asksDeepThink ? 30000 : ((useGemmaTier && !isShahriyar) ? 16000 : 14000))
                 });
 
                 if (response.ok) {
@@ -1790,6 +2148,12 @@ app.post('/api/chat/generate', chatLimiter, async (req, res) => {
             } catch (callErr) {
                 console.warn(`⚠️ Model [${modelCandidate}] request error: ${callErr.message}. Falling back...`);
                 lastErrorText = callErr.message;
+            } finally {
+                if (trackedGenModel === 'gemini-3.5-flash-lite') {
+                    activeGemini35Requests = Math.max(0, activeGemini35Requests - 1);
+                } else if (trackedGenModel === 'gemini-3.1-flash-lite') {
+                    activeGemini31Requests = Math.max(0, activeGemini31Requests - 1);
+                }
             }
         }
 
@@ -1827,6 +2191,7 @@ app.post('/api/chat/generate', chatLimiter, async (req, res) => {
             });
         }
 
+        finalResponse.deepThinkQuota = isUserAuthenticated ? getUserDeepThinkStatus(user.email || user.id || user._id) : null;
         res.json(finalResponse);
 
     } catch (error) {
