@@ -460,6 +460,7 @@ const Chatbot = ({ loggedInUser, setLoggedInUser, setShowAuthModal }) => {
     const isStreamDoneRef = useRef(false);
     const usedModelRef = useRef(null);
     const onStreamFinishedRef = useRef(null);
+    const rawStreamTextRef = useRef('');
     const resumeOpenedInTurnRef = useRef(false);
 
     const [guestName, setGuestName] = useState(() => {
@@ -824,7 +825,7 @@ const Chatbot = ({ loggedInUser, setLoggedInUser, setShowAuthModal }) => {
                 clearInterval(streamTickerRef.current);
                 streamTickerRef.current = null;
                 if (onStreamFinishedRef.current) {
-                    onStreamFinishedRef.current(displayedTextRef.current);
+                    onStreamFinishedRef.current(rawStreamTextRef.current || displayedTextRef.current);
                     onStreamFinishedRef.current = null;
                 }
             }
@@ -1382,10 +1383,21 @@ const Chatbot = ({ loggedInUser, setLoggedInUser, setShowAuthModal }) => {
         const startTime = performance.now();
         let firstTokenTime = null;
         displayedTextRef.current = '';
+        rawStreamTextRef.current = '';
         wordQueueRef.current = [];
         isStreamDoneRef.current = false;
         usedModelRef.current = null;
         let streamWorked = false;
+
+        const activeSystemPrompt = isDeepThinkActive
+            ? SYSTEM_PROMPT.replace(
+                /-\s*Model versions:[^\n]*/i,
+                '- ACTIVE MODEL IDENTITY: You are currently running exclusively as **Altis 3 MAX** (Deep Think Active). If anyone asks what you are, state proudly that you are **Altis 3 MAX**, NEVER say Altis 3 Pro, Gemini, Google, or Gemma.'
+              )
+            : SYSTEM_PROMPT.replace(
+                /-\s*Model versions:[^\n]*/i,
+                '- ACTIVE MODEL IDENTITY: You are currently running as **Altis 3 Pro**. NEVER mention Gemini, Google, Gemma, or third-party provider model names or model IDs to users.'
+              );
 
         const finalizeResponse = (fullText) => {
             let finalAiText = stripInternalMetaLeaks(fullText || displayedTextRef.current);
@@ -1541,7 +1553,7 @@ const Chatbot = ({ loggedInUser, setLoggedInUser, setShowAuthModal }) => {
                 },
                 body: JSON.stringify({
                     historyForAPI,
-                    SYSTEM_PROMPT,
+                    SYSTEM_PROMPT: activeSystemPrompt,
                     user: loggedInUser ? {
                         id: loggedInUser.id || loggedInUser._id,
                         name: loggedInUser.name,
@@ -1608,6 +1620,7 @@ const Chatbot = ({ loggedInUser, setLoggedInUser, setShowAuthModal }) => {
                                 startWordTicker(finalizeResponse);
                             }
                             // Lossless tokenization: preserve all whitespace and non-whitespace tokens
+                            rawStreamTextRef.current += event.text;
                             const tokens = event.text.match(/\s+|\S+/g) || [event.text];
                             wordQueueRef.current.push(...tokens);
                             streamWorked = true;
@@ -1633,7 +1646,7 @@ const Chatbot = ({ loggedInUser, setLoggedInUser, setShowAuthModal }) => {
             if (wordQueueRef.current.length === 0 && streamTickerRef.current) {
                 clearInterval(streamTickerRef.current);
                 streamTickerRef.current = null;
-                finalizeResponse(displayedTextRef.current);
+                finalizeResponse(rawStreamTextRef.current || displayedTextRef.current);
             }
 
         } catch (streamErr) {
@@ -1669,7 +1682,7 @@ const Chatbot = ({ loggedInUser, setLoggedInUser, setShowAuthModal }) => {
                             role: msg.role === 'assistant' ? 'model' : 'user',
                             parts: [{ text: msg.content }]
                         })),
-                        SYSTEM_PROMPT,
+                        SYSTEM_PROMPT: activeSystemPrompt,
                         user: loggedInUser ? {
                             id: loggedInUser.id || loggedInUser._id,
                             name: loggedInUser.name,

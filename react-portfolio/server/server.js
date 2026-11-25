@@ -826,6 +826,45 @@ const GUEST_GEMMA_CASCADE = [
 // In-Memory Deep Think Quota Store (persisted to DB User model when available)
 const deepThinkQuotaStore = new Map();
 
+// Short-lived circuit breaker for 429/503 models to avoid stalling on overloaded endpoints
+const modelCooldownUntil = new Map();
+const MODEL_COOLDOWN_MS = 60 * 1000;
+
+function markModelCooldown(model, status) {
+    if (status === 429 || status === 503) {
+        modelCooldownUntil.set(model, Date.now() + MODEL_COOLDOWN_MS);
+    }
+}
+
+function filterActiveCascade(cascade) {
+    const now = Date.now();
+    const healthy = cascade.filter(m => (modelCooldownUntil.get(m) || 0) <= now);
+    return healthy.length > 0 ? healthy : cascade;
+}
+
+function applyModePromptOverride(basePrompt, isDeepThink) {
+    let updated = String(basePrompt || '');
+    if (isDeepThink) {
+        updated = updated.replace(
+            /-\s*Model versions:[^\n]*/i,
+            '- ACTIVE MODEL IDENTITY: You are currently running exclusively as **Altis 3 MAX** (Deep Think Active). NEVER call yourself Altis 3 Pro.'
+        );
+        return `[CURRENT ACTIVE MODE: ALTIS 3 MAX — ALWAYS IDENTIFY AS ALTIS 3 MAX, NEVER ALTIS 3 PRO]\n\n${updated}\n\n[SYSTEM ACTIVE STATE: ALTIS 3 MAX MODE IS ACTIVE]\n- You are currently running in Altis 3 MAX mode (Deep Think Active).\n- If the user asks which model, version, or AI you are, you MUST explicitly state that you are Altis 3 MAX, the extended deep reasoning core created solely by Shahriyar Taufik. NEVER say Altis 3 Pro.`;
+    }
+    return updated;
+}
+
+function buildGenerationConfig(modelCandidate, isDeepThink) {
+    const cfg = {
+        temperature: 0.85,
+        maxOutputTokens: isDeepThink ? 8192 : 4096,
+    };
+    if (isDeepThink && modelCandidate.includes('2.5-flash')) {
+        cfg.thinkingConfig = { thinkingBudget: 1024 };
+    }
+    return cfg;
+}
+
 function getUserDeepThinkStatus(userIdentifier) {
     if (!userIdentifier) {
         return {
@@ -1848,12 +1887,9 @@ app.post('/api/chat/stream', chatLimiter, optionalAuth, async (req, res) => {
         let lastErrorText = '';
         let fullAiText = '';
 
-        let activeSystemPrompt = systemPrompt;
-        if (asksDeepThink) {
-            activeSystemPrompt += `\n\n[SYSTEM ACTIVE STATE: ALTIS 3 MAX MODE IS ACTIVE]\n- You are currently running in Altis 3 MAX mode (Deep Think Active).\n- If the user asks which model, version, or AI you are, you MUST explicitly state that you are Altis 3 MAX, the extended deep reasoning core created solely by Shahriyar Taufik.`;
-        }
+        let activeSystemPrompt = applyModePromptOverride(systemPrompt, asksDeepThink);
 
-        for (const modelCandidate of activeModelCascade) {
+        for (const modelCandidate of filterActiveCascade(activeModelCascade)) {
             if (!isClientConnected) break;
             try {
                 if (modelCandidate === 'gemini-3.5-flash-lite') {
@@ -1869,16 +1905,14 @@ app.post('/api/chat/stream', chatLimiter, optionalAuth, async (req, res) => {
                     systemInstruction: {
                         parts: [{ text: activeSystemPrompt }]
                     },
-                    generationConfig: {
-                        temperature: 0.85,
-                        maxOutputTokens: asksDeepThink ? 4096 : 2500,
-                    },
+                    generationConfig: buildGenerationConfig(modelCandidate, asksDeepThink),
                     safetySettings
                 };
 
                 const isGemmaModel = modelCandidate.startsWith('gemma');
                 const upstreamAbort = new AbortController();
-                const timeoutMs = isGemmaModel ? (modelCandidate.includes('31b') ? 22000 : 12000) : (asksDeepThink ? 28000 : ((useGemmaTier && !isShahriyar) ? 16000 : 14000));
+                const isExperimentalPreview = modelCandidate.includes('3.8') || modelCandidate.includes('3.7');
+                const timeoutMs = isGemmaModel ? (modelCandidate.includes('31b') ? 22000 : 12000) : (isExperimentalPreview ? 6500 : (asksDeepThink ? 22000 : ((useGemmaTier && !isShahriyar) ? 16000 : 14000)));
                 const timeoutId = setTimeout(() => upstreamAbort.abort(), timeoutMs);
 
                 const onDisconnect = () => upstreamAbort.abort();
@@ -1897,6 +1931,7 @@ app.post('/api/chat/stream', chatLimiter, optionalAuth, async (req, res) => {
                     releaseModelTracking();
 
                     if (!response.ok) {
+                        markModelCooldown(modelCandidate, response.status);
                         lastErrorText = await response.text();
                         console.warn(`⚠️ Gemma Model [${modelCandidate}] HTTP ${response.status}: ${lastErrorText}. Falling back...`);
                         continue;
@@ -1938,6 +1973,7 @@ app.post('/api/chat/stream', chatLimiter, optionalAuth, async (req, res) => {
 
                 if (!response.ok) {
                     releaseModelTracking();
+                    markModelCooldown(modelCandidate, response.status);
                     lastErrorText = await response.text();
                     console.warn(`⚠️ Stream Model [${modelCandidate}] HTTP ${response.status}: ${lastErrorText}. Falling back...`);
                     continue;
@@ -1950,11 +1986,9 @@ app.post('/api/chat/stream', chatLimiter, optionalAuth, async (req, res) => {
 
                 while (isClientConnected) {
                     const { value, done } = await reader.read();
-                    if (done) break;
-
-                    buffer += decoder.decode(value, { stream: true });
+                    buffer += done ? decoder.decode() : decoder.decode(value, { stream: true });
                     const lines = buffer.split('\n');
-                    buffer = lines.pop() || '';
+                    buffer = done ? '' : (lines.pop() || '');
 
                     for (const line of lines) {
                         const trimmed = line.trim();
@@ -1964,7 +1998,11 @@ app.post('/api/chat/stream', chatLimiter, optionalAuth, async (req, res) => {
 
                         try {
                             const parsed = JSON.parse(jsonStr);
-                            const parts = parsed.candidates?.[0]?.content?.parts;
+                            const cand = parsed.candidates?.[0];
+                            if (cand?.finishReason && cand.finishReason !== 'STOP') {
+                                console.warn(`⚠️ Stream [${modelCandidate}] finishReason=${cand.finishReason}`);
+                            }
+                            const parts = cand?.content?.parts;
                             if (parts && parts.length > 0) {
                                 for (const part of parts) {
                                     if (part.text && !part.thought) {
@@ -1976,25 +2014,10 @@ app.post('/api/chat/stream', chatLimiter, optionalAuth, async (req, res) => {
                             }
                         } catch (parseErr) {}
                     }
+                    if (done) break;
                 }
 
                 releaseModelTracking();
-
-                if (buffer.trim().startsWith('data: ')) {
-                    try {
-                        const parsed = JSON.parse(buffer.trim().slice(6).trim());
-                        const parts = parsed.candidates?.[0]?.content?.parts;
-                        if (parts && parts.length > 0) {
-                            for (const part of parts) {
-                                if (part.text && !part.thought) {
-                                    fullAiText += part.text;
-                                    res.write(`data: ${JSON.stringify({ text: part.text, model: modelCandidate })}\n\n`);
-                                    hasSentFirstChunk = true;
-                                }
-                            }
-                        }
-                    } catch (e) {}
-                }
 
                 if (hasSentFirstChunk) {
                     streamSucceeded = true;
@@ -2101,12 +2124,9 @@ app.post('/api/chat/generate', chatLimiter, optionalAuth, async (req, res) => {
             }
         }
 
-        let activeGenPrompt = systemPrompt;
-        if (asksDeepThink) {
-            activeGenPrompt += `\n\n[SYSTEM ACTIVE STATE: ALTIS 3 MAX MODE IS ACTIVE]\n- You are currently running in Altis 3 MAX mode (Deep Think Active).\n- If the user asks which model, version, or AI you are, you MUST explicitly state that you are Altis 3 MAX, the extended deep reasoning core created solely by Shahriyar Taufik.`;
-        }
+        let activeGenPrompt = applyModePromptOverride(systemPrompt, asksDeepThink);
 
-        for (const modelCandidate of activeModelCascade) {
+        for (const modelCandidate of filterActiveCascade(activeModelCascade)) {
             let trackedGenModel = null;
             if (modelCandidate === 'gemini-3.5-flash-lite') {
                 activeGemini35Requests++;
@@ -2122,18 +2142,16 @@ app.post('/api/chat/generate', chatLimiter, optionalAuth, async (req, res) => {
                     systemInstruction: {
                         parts: [{ text: activeGenPrompt }]
                     },
-                    generationConfig: {
-                        temperature: 0.85,
-                        maxOutputTokens: asksDeepThink ? 4096 : 2500,
-                    },
+                    generationConfig: buildGenerationConfig(modelCandidate, asksDeepThink),
                     safetySettings
                 });
 
+                const isExperimentalPreview = modelCandidate.includes('3.8') || modelCandidate.includes('3.7');
                 const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${modelCandidate}:generateContent?key=${API_KEY}`, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: requestBody,
-                    signal: AbortSignal.timeout(asksDeepThink ? 30000 : ((useGemmaTier && !isShahriyar) ? 16000 : 14000))
+                    signal: AbortSignal.timeout(isExperimentalPreview ? 6500 : (asksDeepThink ? 24000 : ((useGemmaTier && !isShahriyar) ? 16000 : 14000)))
                 });
 
                 if (response.ok) {
@@ -2141,6 +2159,7 @@ app.post('/api/chat/generate', chatLimiter, optionalAuth, async (req, res) => {
                     usedModel = modelCandidate;
                     break;
                 } else {
+                    markModelCooldown(modelCandidate, response.status);
                     lastErrorText = await response.text();
                     console.warn(`⚠️ Model [${modelCandidate}] returned HTTP ${response.status}: ${lastErrorText}. Falling back to next model...`);
                 }
