@@ -804,8 +804,7 @@ const Chatbot = ({ loggedInUser, setLoggedInUser, setShowAuthModal }) => {
                 displayedTextRef.current += nextWords;
                 const currentDisplay = stripInternalMetaLeaks(
                     displayedTextRef.current
-                        .replace(/\[MEMORY_COMMIT:[^\]]*\]/gi, '')
-                        .replace(/\[ACTION:[^\]]*\]/gi, '')
+                        .replace(/\[(?:MEMORY_COMMIT|ACTION):[^\]]*(?:\]|$)/gi, '')
                 );
                 setMessages(prev => {
                     const updated = [...prev];
@@ -814,8 +813,7 @@ const Chatbot = ({ loggedInUser, setLoggedInUser, setShowAuthModal }) => {
                         updated[lastIdx] = {
                             ...updated[lastIdx],
                             content: currentDisplay,
-                            isStreaming: true,
-                            model: usedModelRef.current
+                            isStreaming: true
                         };
                     }
                     return updated;
@@ -1588,47 +1586,47 @@ const Chatbot = ({ loggedInUser, setLoggedInUser, setShowAuthModal }) => {
                     const jsonStr = trimmed.slice(6).trim();
                     if (!jsonStr) continue;
 
+                    let event;
                     try {
-                        const event = JSON.parse(jsonStr);
-                        if (event.error) {
-                            throw new Error(event.error);
+                        event = JSON.parse(jsonStr);
+                    } catch {
+                        continue;
+                    }
+
+                    if (event.error) {
+                        throw new Error(event.error);
+                    }
+                    if (event.model && !usedModelRef.current) {
+                        usedModelRef.current = event.model;
+                    }
+                    if (event.deepThinkQuota) {
+                        setDeepThinkStatus(event.deepThinkQuota);
+                        setFiveMinCountdown(Math.round((event.deepThinkQuota.fiveMinCooldownMs || 0) / 1000));
+                        setTwentyFourHourCountdown(Math.round((event.deepThinkQuota.twentyFourHourResetMs || 0) / 1000));
+                        if (event.deepThinkQuota.queriesRemaining === 0 && !isShahriyarAdmin) {
+                            setIsDeepThinkActive(false);
                         }
-                        if (event.model && !usedModelRef.current) {
-                            usedModelRef.current = event.model;
+                    }
+                    if (event.text) {
+                        if (!firstTokenTime) {
+                            firstTokenTime = Math.round(performance.now() - startTime);
+                            console.log(`⚡ [Altis AI Perf] TTFT: ${firstTokenTime}ms (${event.model || 'Gemini'})`);
+                            setIsLoading(false);
+                            const publicModelName = (isDeepThinkActive || (event.model && event.model.includes('3.8'))) ? 'Altis 3 MAX' : 'Altis 3 Pro';
+                            setMessages(prev => [...prev, {
+                                role: 'assistant',
+                                content: '',
+                                isStreaming: true,
+                                isDeepThink: isDeepThinkActive || (event.model && event.model.includes('3.8')),
+                                model: publicModelName
+                            }]);
+                            startWordTicker(finalizeResponse);
                         }
-                        if (event.deepThinkQuota) {
-                            setDeepThinkStatus(event.deepThinkQuota);
-                            setFiveMinCountdown(Math.round((event.deepThinkQuota.fiveMinCooldownMs || 0) / 1000));
-                            setTwentyFourHourCountdown(Math.round((event.deepThinkQuota.twentyFourHourResetMs || 0) / 1000));
-                            if (event.deepThinkQuota.queriesRemaining === 0 && !isShahriyarAdmin) {
-                                setIsDeepThinkActive(false);
-                            }
-                        }
-                        if (event.text) {
-                            if (!firstTokenTime) {
-                                firstTokenTime = Math.round(performance.now() - startTime);
-                                console.log(`⚡ [Altis AI Perf] TTFT: ${firstTokenTime}ms (${event.model || 'Gemini'})`);
-                                setIsLoading(false);
-                                const publicModelName = (isDeepThinkActive || (event.model && event.model.includes('3.8'))) ? 'Altis 3 MAX' : 'Altis 3 Pro';
-                                setMessages(prev => [...prev, {
-                                    role: 'assistant',
-                                    content: '',
-                                    isStreaming: true,
-                                    isDeepThink: isDeepThinkActive || (event.model && event.model.includes('3.8')),
-                                    model: publicModelName
-                                }]);
-                                startWordTicker(finalizeResponse);
-                            }
-                            // Lossless tokenization: preserve all whitespace and non-whitespace tokens
-                            rawStreamTextRef.current += event.text;
-                            const tokens = event.text.match(/\s+|\S+/g) || [event.text];
-                            wordQueueRef.current.push(...tokens);
-                            streamWorked = true;
-                        }
-                    } catch (parseErr) {
-                        if (parseErr.message && parseErr.message.includes('AI Brain temporarily unavailable')) {
-                            throw parseErr;
-                        }
+                        // Lossless tokenization: preserve all whitespace and non-whitespace tokens
+                        rawStreamTextRef.current += event.text;
+                        const tokens = event.text.match(/\s+|\S+/g) || [event.text];
+                        wordQueueRef.current.push(...tokens);
+                        streamWorked = true;
                     }
                 }
                 if (done) break;
@@ -1661,11 +1659,15 @@ const Chatbot = ({ loggedInUser, setLoggedInUser, setShowAuthModal }) => {
             );
 
             if (isAuthOrQuotaError) {
-                setMessages(prev => [...prev, {
-                    role: 'assistant',
-                    content: streamErr.message,
-                    isStreaming: false
-                }]);
+                setMessages(prev => {
+                    const updated = [...prev, {
+                        role: 'assistant',
+                        content: streamErr.message,
+                        isStreaming: false
+                    }];
+                    messagesRef.current = updated;
+                    return updated;
+                });
                 return;
             }
 
@@ -1713,8 +1715,9 @@ const Chatbot = ({ loggedInUser, setLoggedInUser, setShowAuthModal }) => {
                 }
                 const parts = fbData.candidates?.[0]?.content?.parts;
                 if (parts && parts.length > 0) {
-                    const textPart = parts.find(p => !p.thought) || parts[0];
-                    const fullText = stripInternalMetaLeaks(textPart.text || '');
+                    const combinedText = parts.filter(p => !p.thought && p.text).map(p => p.text).join('') || parts[0]?.text || '';
+                    const fullText = stripInternalMetaLeaks(combinedText);
+                    rawStreamTextRef.current = combinedText;
                     usedModelRef.current = fbData.modelUsed;
                     setIsLoading(false);
                     const publicModelName = (isDeepThinkActive || (fbData.modelUsed && fbData.modelUsed.includes('3.8'))) ? 'Altis 3 MAX' : 'Altis 3 Pro';

@@ -1949,8 +1949,7 @@ router.post('/chat/stream', chatLimiter, optionalAuth, async (req, res) => {
 
                     const gemmaData = await response.json();
                     const parts = gemmaData.candidates?.[0]?.content?.parts || [];
-                    const textPart = parts.find(p => !p.thought) || parts[parts.length - 1];
-                    const generatedText = textPart?.text || '';
+                    const generatedText = parts.filter(p => !p.thought && p.text).map(p => p.text).join('') || parts[parts.length - 1]?.text || '';
 
                     if (generatedText) {
                         const cleanedGemmaText = stripInternalMetaLeaks(stripMemoryCommitTags(generatedText));
@@ -1959,7 +1958,6 @@ router.post('/chat/stream', chatLimiter, optionalAuth, async (req, res) => {
                         for (const token of tokens) {
                             if (!isClientConnected) break;
                             res.write(`data: ${JSON.stringify({ text: token, model: modelCandidate })}\n\n`);
-                            await new Promise(r => setTimeout(r, 16));
                         }
                         streamSucceeded = true;
                         const finalQuota = isUserAuthenticated ? getUserDeepThinkStatus(user.email || user.id || user._id) : null;
@@ -2033,43 +2031,18 @@ router.post('/chat/stream', chatLimiter, optionalAuth, async (req, res) => {
                     streamSucceeded = true;
                     const finalQuota = isUserAuthenticated ? getUserDeepThinkStatus(user.email || user.id || user._id) : null;
                     res.write(`data: ${JSON.stringify({ done: true, model: modelCandidate, deepThinkQuota: finalQuota })}\n\n`);
+                    if (fullAiText && fullAiText.trim()) {
+                        await handleChatCompletionSideEffects({
+                            fullAiText,
+                            lastUserText,
+                            user,
+                            guestName,
+                            isShahriyar,
+                            userName,
+                            userEmail
+                        });
+                    }
                     res.end();
-
-                    // Asynchronous Lead Alert dispatch when recruiter/visitor details provided
-                    const leadData = extractLeadDispatchTag(fullAiText);
-                    if (leadData) {
-                        dispatchLeadAlertEmail(leadData);
-                    }
-
-                    // Asynchronous Living Memory commitment when Creator / Admin communicates
-                    if (isShahriyar) {
-                        (async () => {
-                            try {
-                                const tags = extractMemoryCommitTags(fullAiText);
-                                for (const tag of tags) {
-                                    await commitAltisMemory({
-                                        content: tag.content,
-                                        category: tag.category,
-                                        rawUserMessage: lastUserText,
-                                        authorEmail: userEmail || 'shahriyartaufik@gmail.com',
-                                        authorName: userName || 'Shahriyar Taufik'
-                                    });
-                                }
-                                const heuristic = extractHeuristicMemory(lastUserText);
-                                if (heuristic) {
-                                    await commitAltisMemory({
-                                        content: heuristic.content,
-                                        category: heuristic.category,
-                                        rawUserMessage: lastUserText,
-                                        authorEmail: userEmail || 'shahriyartaufik@gmail.com',
-                                        authorName: userName || 'Shahriyar Taufik'
-                                    });
-                                }
-                            } catch (memErr) {
-                                console.warn('Memory commit background notice in Netlify:', memErr.message);
-                            }
-                        })();
-                    }
                     break;
                 }
             } catch (callErr) {

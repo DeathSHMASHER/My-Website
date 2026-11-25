@@ -1939,8 +1939,7 @@ app.post('/api/chat/stream', chatLimiter, optionalAuth, async (req, res) => {
 
                     const gemmaData = await response.json();
                     const parts = gemmaData.candidates?.[0]?.content?.parts || [];
-                    const textPart = parts.find(p => !p.thought) || parts[parts.length - 1];
-                    const generatedText = textPart?.text || '';
+                    const generatedText = parts.filter(p => !p.thought && p.text).map(p => p.text).join('') || parts[parts.length - 1]?.text || '';
 
                     if (generatedText) {
                         const cleanedGemmaText = stripInternalMetaLeaks(stripMemoryCommitTags(generatedText));
