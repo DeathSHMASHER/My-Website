@@ -556,14 +556,14 @@ router.post('/reset-password', authLimiter, async (req, res) => {
 
 // ==================== CHAT LOG & AI ROUTES ====================
 
-router.post('/chat/save', optionalAuth, async (req, res) => {
+router.post('/chat/save', verifyAuth, async (req, res) => {
     try {
         const { userId, messages } = req.body;
         if (!userId || !messages || !messages.length) {
             return res.status(400).json({ error: 'Missing userId or messages' });
         }
 
-        if (req.user && String(req.user.id) !== String(userId)) {
+        if (String(req.user.id) !== String(userId)) {
             return res.status(403).json({ error: 'Unauthorized chat persistence' });
         }
 
@@ -1331,10 +1331,12 @@ async function prepareChatContext({ historyForAPI, SYSTEM_PROMPT, user, guestNam
     const userEmail = (user?.email || '').toLowerCase().trim();
     const userName = (user?.name || user?.username || '').trim();
     const isShahriyar = Boolean(
-        user?.isAdmin || 
-        ADMIN_EMAILS.includes(userEmail) || 
-        userEmail.includes('shahriyartaufik') || 
-        (user && /shahriyar/i.test(userName))
+        user && (
+            user.isAdmin === true ||
+            ADMIN_EMAILS.includes(userEmail) ||
+            userEmail === 'shahriyartaufik@gmail.com' ||
+            userEmail === 'shahriyartaufik07@gmail.com'
+        )
     );
     const isSeptember14 = (currentDate.getMonth() === 8 && currentDate.getDate() === 14);
 
@@ -1722,16 +1724,9 @@ async function handleChatCompletionSideEffects({ fullAiText, lastUserText, user,
 }
 
 // ==================== DEEP THINK STATUS ENDPOINT ====================
-router.get('/chat/deep-think-status', async (req, res) => {
+router.get('/chat/deep-think-status', optionalAuth, async (req, res) => {
     try {
-        const authHeader = req.headers['authorization'];
-        let userEmail = req.query.email;
-        if (!userEmail && authHeader && authHeader.startsWith('Bearer ')) {
-            try {
-                const decoded = jwt.verify(authHeader.split(' ')[1], JWT_SECRET);
-                userEmail = decoded.email;
-            } catch (e) {}
-        }
+        const userEmail = req.user?.email || null;
         if (!userEmail) {
             return res.json({ status: getUserDeepThinkStatus(null) });
         }
@@ -1759,7 +1754,7 @@ router.get('/chat/deep-think-status', async (req, res) => {
 });
 
 // ==================== STREAMING CHAT ENDPOINT (HIGH SPEED SSE) ====================
-router.post('/chat/stream', chatLimiter, async (req, res) => {
+router.post('/chat/stream', chatLimiter, optionalAuth, async (req, res) => {
     res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
     res.setHeader('Cache-Control', 'no-cache, no-transform');
     res.setHeader('Connection', 'keep-alive');
@@ -1788,7 +1783,9 @@ router.post('/chat/stream', chatLimiter, async (req, res) => {
     });
 
     try {
-        const { historyForAPI, SYSTEM_PROMPT, user, guestName, useGemmaTier, guestMessageCount, deepThink } = req.body;
+        const { historyForAPI, SYSTEM_PROMPT, guestName, useGemmaTier, guestMessageCount, deepThink } = req.body;
+        // Derive user identity strictly from cryptographically verified JWT
+        const user = req.user || null;
         const API_KEY = process.env.GEMINI_API_KEY ? process.env.GEMINI_API_KEY.trim() : null;
 
         if (!API_KEY) {
@@ -2074,9 +2071,11 @@ router.post('/chat/stream', chatLimiter, async (req, res) => {
 });
 
 // ==================== STANDARD GENERATE ENDPOINT ====================
-router.post('/chat/generate', chatLimiter, async (req, res) => {
+router.post('/chat/generate', chatLimiter, optionalAuth, async (req, res) => {
     try {
-        let { historyForAPI, SYSTEM_PROMPT, user, guestName, useGemmaTier, guestMessageCount, deepThink } = req.body;
+        let { historyForAPI, SYSTEM_PROMPT, guestName, useGemmaTier, guestMessageCount, deepThink } = req.body;
+        // Derive user identity strictly from cryptographically verified JWT
+        const user = req.user || null;
         const API_KEY = process.env.GEMINI_API_KEY ? process.env.GEMINI_API_KEY.trim() : null;
 
         if (!API_KEY) {

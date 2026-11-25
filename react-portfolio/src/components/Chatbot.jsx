@@ -399,7 +399,12 @@ const renderFormattedMessage = (content) => {
 };
 
 const getInitialGreeting = (user) => {
-    const isShahriyar = user?.isAdmin || user?.name?.toLowerCase().includes('shahriyar') || user?.email?.toLowerCase().includes('shahriyar');
+    const emailLower = user?.email?.toLowerCase().trim() || '';
+    const isShahriyar = Boolean(
+        user?.isAdmin ||
+        emailLower === 'shahriyartaufik@gmail.com' ||
+        emailLower === 'shahriyartaufik07@gmail.com'
+    );
     const today = new Date();
     const isBday = (today.getMonth() === 8 && today.getDate() === 14); // September 14
 

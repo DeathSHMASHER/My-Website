@@ -28,23 +28,15 @@ function App() {
 
   const [loggedInUser, setLoggedInUserState] = useState(() => {
     try {
-      if (typeof window !== 'undefined') {
-        const params = new URLSearchParams(window.location.search);
-        if (params.get('login') === 'admin' || params.get('user') === 'shahriyar') {
-          const adminUser = {
-            id: 'admin_shahriyar',
-            name: 'Shahriyar Taufik',
-            email: 'shahriyartaufik@gmail.com',
-            username: 'shahriyar',
-            isAdmin: true,
-            token: 'admin-token'
-          };
-          localStorage.setItem('loggedInUser', JSON.stringify(adminUser));
-          return adminUser;
-        }
-      }
       const stored = localStorage.getItem('loggedInUser');
-      return stored ? JSON.parse(stored) : null;
+      if (!stored) return null;
+      const parsed = JSON.parse(stored);
+      // Clear legacy non-JWT dev shortcut sessions
+      if (!parsed || parsed.token === 'admin-token') {
+        localStorage.removeItem('loggedInUser');
+        return null;
+      }
+      return parsed;
     } catch { return null; }
   });
   const [showAuthModal, setShowAuthModal] = useState(false);
