@@ -140,7 +140,7 @@ function App() {
       <Experience />
       <Education />
       <Certifications />
-      <Contact />
+      <Contact loggedInUser={loggedInUser} />
       <Footer />
       <Chatbot
         loggedInUser={loggedInUser}

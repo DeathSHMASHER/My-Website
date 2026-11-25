@@ -256,7 +256,11 @@ const renderFormattedMessage = (content) => {
     // Clean internal meta leaks, thinking tags, action tags, and memory commits
     let cleaned = stripInternalMetaLeaks(content);
     cleaned = cleaned.replace(/<thought>[\s\S]*?<\/thought>/gi, '').trim();
-    cleaned = cleaned.replace(/\[ACTION:[^\]]*\]/gi, '').replace(/\[MEMORY_COMMIT:[^\]]*\]/gi, '').trim();
+    cleaned = cleaned
+        .replace(/\[ACTION:[^\]]*\]/gi, '')
+        .replace(/\[MEMORY_COMMIT:[^\]]*\]/gi, '')
+        .replace(/\[SUSPICION_ALERT:[^\]]*\]/gi, '')
+        .trim();
 
     // Filter out internal prompt debug strings or parameter metadata if any
     const rawLines = cleaned.split('\n');
@@ -804,7 +808,7 @@ const Chatbot = ({ loggedInUser, setLoggedInUser, setShowAuthModal }) => {
                 displayedTextRef.current += nextWords;
                 const currentDisplay = stripInternalMetaLeaks(
                     displayedTextRef.current
-                        .replace(/\[(?:MEMORY_COMMIT|ACTION):[^\]]*(?:\]|$)/gi, '')
+                        .replace(/\[(?:MEMORY_COMMIT|ACTION|SUSPICION_ALERT):[^\]]*(?:\]|$)/gi, '')
                 );
                 setMessages(prev => {
                     const updated = [...prev];
@@ -1478,7 +1482,10 @@ const Chatbot = ({ loggedInUser, setLoggedInUser, setShowAuthModal }) => {
             }
 
             const hasMemoryCommit = /\[MEMORY_COMMIT:[^\]]*\]/i.test(finalAiText);
-            finalAiText = finalAiText.replace(/\[MEMORY_COMMIT:[^\]]*\]/gi, '').trim();
+            finalAiText = finalAiText
+                .replace(/\[MEMORY_COMMIT:[^\]]*\]/gi, '')
+                .replace(/\[SUSPICION_ALERT:[^\]]*\]/gi, '')
+                .trim();
 
             const wasDeepThink = isDeepThinkActive || (usedModelRef.current && usedModelRef.current.includes('3.8'));
 

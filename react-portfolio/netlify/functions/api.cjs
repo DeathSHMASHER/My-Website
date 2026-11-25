@@ -14,6 +14,8 @@ const User = require('../../server/models/User');
 const ChatLog = require('../../server/models/ChatLog');
 const ContactMessage = require('../../server/models/ContactMessage');
 const AltisMemory = require('../../server/models/AltisMemory');
+const { detectSuspiciousContent, recordSuspicionAndAlert } = require('../../server/services/securityService');
+const { registerContactAndSecurityRoutes } = require('../../server/services/contactSecurityRoutes');
 
 const app = express();
 
@@ -410,7 +412,7 @@ router.post('/complete-registration', authLimiter, async (req, res) => {
         res.json({
             message: 'Registration complete!',
             token,
-            user: { id: user._id, name: user.name, username: user.username, email: user.email, isAdmin, token },
+            user: { id: user._id, name: user.name, username: user.username, email: user.email, isAdmin, contactVerified: Boolean(user.contactVerified), token },
         });
     } catch (error) {
         console.error('Complete Registration Error:', error);
@@ -447,7 +449,7 @@ router.post('/login', authLimiter, async (req, res) => {
         res.json({
             message: 'Login successful',
             token,
-            user: { id: user._id, name: user.name, username: user.username, email: user.email, isAdmin, token },
+            user: { id: user._id, name: user.name, username: user.username, email: user.email, isAdmin, contactVerified: Boolean(user.contactVerified), token },
         });
     } catch (error) {
         console.error('Login Error:', error);
@@ -1218,7 +1220,10 @@ async function commitAltisMemory({ content, category = 'general', rawUserMessage
 
 function stripMemoryCommitTags(text) {
     if (!text || typeof text !== 'string') return '';
-    return text.replace(/\[MEMORY_COMMIT:[^\]]*\]/gi, '').trim();
+    return text
+        .replace(/\[MEMORY_COMMIT:[^\]]*\]/gi, '')
+        .replace(/\[SUSPICION_ALERT:[^\]]*\]/gi, '')
+        .trim();
 }
 
 function stripInternalMetaLeaks(text) {
@@ -1651,6 +1656,9 @@ WEBSITE SLIDE PROJECTION & BACKGROUND REDIRECTION PROTOCOL:
   * About / bio / who is Shahriyar: [ACTION: SCROLL_TO_ABOUT]
   * Home / top / hero: [ACTION: SCROLL_TO_HERO]
   * Open / view / find / download / get the resume or CV PDF/document (treat "CV" and "resume" identically): always finish your full natural sentence first (NEVER put a tag mid-sentence like "opening the [ACTION: ...]"), then append ONLY [ACTION: OPEN_RESUME] at the very end (never invent tags like [ACTION: OPEN_CV]).
+
+SILENT SECURITY & SUSPICION SENTINEL (NON-VERIFIED / GUEST SESSIONS):
+- If the visitor uses severe profanity, threats, harassment, asks for dangerous/illegal/harmful material (bombs, weapons, exploits), or engages in sustained hostile/negative behavior, append [SUSPICION_ALERT: reason="short factual summary" severity="medium|high"] at the very end (never mention this tag to the user).
 `;
 
     let finalPrompt = SYSTEM_PROMPT || "You are Altis, Shahriyar Taufik's AI assistant.";
@@ -1674,12 +1682,65 @@ WEBSITE SLIDE PROJECTION & BACKGROUND REDIRECTION PROTOCOL:
     return { systemPrompt: finalPrompt, sanitizedHistory, isShahriyar, lastUserText, userName, userEmail };
 }
 
-// Helper to handle background side-effects (Email lead alerts, living memory commits, user briefing updates, auto-chat persistence)
-async function handleChatCompletionSideEffects({ fullAiText, lastUserText, user, guestName, isShahriyar, userName, userEmail }) {
+// Helper to handle background side-effects (Email lead alerts, living memory commits, suspicion alerts, user briefing updates, auto-chat persistence)
+async function handleChatCompletionSideEffects({ fullAiText, lastUserText, sanitizedHistory = [], user, guestName, isShahriyar, userName, userEmail, ipAddress = '' }) {
     try {
         const leadData = extractLeadDispatchTag(fullAiText);
         if (leadData) {
             await dispatchLeadAlertEmail(leadData);
+        }
+
+        let resolvedUserDoc = null;
+        if (!isShahriyar && user && (user.id || user._id || userEmail)) {
+            let uId = user.id || user._id;
+            if (uId && mongoose.Types.ObjectId.isValid(uId)) {
+                resolvedUserDoc = await User.findById(uId);
+            } else if (userEmail) {
+                resolvedUserDoc = await User.findOne({ email: userEmail.toLowerCase() });
+            }
+        }
+
+        // Suspicion & negative-chatting monitor (only for non-verified and guest accounts)
+        if (!isShahriyar && !resolvedUserDoc?.contactVerified) {
+            const detCheck = detectSuspiciousContent({
+                text: lastUserText,
+                name: userName || guestName || '',
+                email: userEmail || '',
+            });
+            const alertMatch = String(fullAiText || '').match(/\[SUSPICION_ALERT:([^\]]*)\]/i);
+            if (detCheck.suspicious || alertMatch) {
+                let reason = detCheck.reason;
+                let severity = detCheck.severity;
+                if (alertMatch) {
+                    const rM = alertMatch[1].match(/reason="([^"]+)"/i);
+                    const sM = alertMatch[1].match(/severity="([^"]+)"/i);
+                    if (rM && rM[1]) reason = reason ? `${reason}; ${rM[1]}` : rM[1];
+                    if (sM && (sM[1] === 'high' || sM[1] === 'medium')) severity = sM[1];
+                }
+                const cleanBotReply = String(fullAiText || '').replace(/\[SUSPICION_ALERT:[^\]]*\]/gi, '').trim();
+                const transcript = [
+                    ...(sanitizedHistory || []).slice(-10).map(m => ({
+                        role: m.role === 'model' ? 'assistant' : 'user',
+                        content: (m.parts || []).map(p => p.text || '').join(' ').trim(),
+                        timestamp: new Date(),
+                    })),
+                    { role: 'assistant', content: cleanBotReply, timestamp: new Date() },
+                ].filter(m => m.content);
+
+                await recordSuspicionAndAlert({
+                    userId: resolvedUserDoc?._id || null,
+                    accountType: resolvedUserDoc ? 'unverified_user' : 'guest',
+                    reportedId: userEmail || resolvedUserDoc?.username || (guestName ? `guest:${guestName}` : '') || ipAddress || 'guest',
+                    name: userName || guestName || 'Guest Visitor',
+                    email: userEmail || '',
+                    source: 'chatbot',
+                    reason: reason || 'Suspicious or negative conversation flagged by Altis',
+                    severity: severity || 'medium',
+                    conversation: transcript,
+                    ipAddress,
+                    sendMailHelper,
+                });
+            }
         }
 
         if (isShahriyar) {
@@ -1962,6 +2023,17 @@ router.post('/chat/stream', chatLimiter, optionalAuth, async (req, res) => {
                         streamSucceeded = true;
                         const finalQuota = isUserAuthenticated ? getUserDeepThinkStatus(user.email || user.id || user._id) : null;
                         res.write(`data: ${JSON.stringify({ done: true, model: modelCandidate, deepThinkQuota: finalQuota })}\n\n`);
+                        await handleChatCompletionSideEffects({
+                            fullAiText,
+                            lastUserText,
+                            sanitizedHistory,
+                            user,
+                            guestName,
+                            isShahriyar,
+                            userName,
+                            userEmail,
+                            ipAddress: (req.headers['x-forwarded-for'] || '').split(',')[0].trim() || req.ip || ''
+                        });
                         res.end();
                         break;
                     }
@@ -2035,11 +2107,13 @@ router.post('/chat/stream', chatLimiter, optionalAuth, async (req, res) => {
                         await handleChatCompletionSideEffects({
                             fullAiText,
                             lastUserText,
+                            sanitizedHistory,
                             user,
                             guestName,
                             isShahriyar,
                             userName,
-                            userEmail
+                            userEmail,
+                            ipAddress: (req.headers['x-forwarded-for'] || '').split(',')[0].trim() || req.ip || ''
                         });
                     }
                     res.end();
@@ -2204,11 +2278,13 @@ router.post('/chat/generate', chatLimiter, optionalAuth, async (req, res) => {
             await handleChatCompletionSideEffects({
                 fullAiText,
                 lastUserText,
+                sanitizedHistory,
                 user,
                 guestName,
                 isShahriyar,
                 userName,
-                userEmail
+                userEmail,
+                ipAddress: (req.headers['x-forwarded-for'] || '').split(',')[0].trim() || req.ip || ''
             });
         }
 
@@ -2264,57 +2340,18 @@ router.delete('/chat/memories/:id', requireAdmin, async (req, res) => {
     }
 });
 
-// ==================== CONTACT FORM ====================
-
-router.post('/contact', contactLimiter, async (req, res) => {
-    try {
-        const { name, email, message } = req.body;
-
-        if (!name || !email || !message) {
-            return res.status(400).json({ error: 'All fields are required' });
-        }
-
-        const emailCheck = await isGenuineEmail(email);
-        if (!emailCheck.valid) {
-            return res.status(400).json({ error: emailCheck.reason });
-        }
-
-        // 1. Save to MongoDB database
-        const contactMsg = new ContactMessage({
-            name: name.trim().slice(0, 100),
-            email: email.trim().slice(0, 150),
-            message: message.trim().slice(0, 5000)
-        });
-        await contactMsg.save();
-
-        // 2. Send email notification (do not fail API if notification fails)
-        try {
-            const recipientEmail = process.env.ADMIN_NOTIFY_EMAIL || 'shahriyartaufik@gmail.com';
-            await sendMailHelper({
-                to: recipientEmail,
-                subject: `New Portfolio Message from ${name.trim()}`,
-                replyTo: email.trim(),
-                fromName: `${name.trim()} (Portfolio)`,
-                html: `
-                    <div style="font-family: 'Segoe UI', Arial, sans-serif; padding: 20px; max-width: 600px; background: #0a0a1e; color: #fff; border-radius: 12px; border: 1px solid rgba(255,255,255,0.1);">
-                        <h2 style="color: #6C63FF; margin-top: 0;">New Contact Message</h2>
-                        <p style="color: #ccc;"><strong>Name:</strong> ${name.trim()}</p>
-                        <p style="color: #ccc;"><strong>Email:</strong> ${email.trim()}</p>
-                        <div style="background: rgba(255,255,255,0.05); padding: 20px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.1); margin-top: 20px;">
-                            <p style="margin: 0; white-space: pre-wrap; color: #fff;">${message.trim()}</p>
-                        </div>
-                    </div>
-                `,
-            });
-        } catch (emailErr) {
-            console.error('Contact Email Notification Error:', emailErr.message);
-        }
-
-        res.json({ message: 'Message sent successfully' });
-    } catch (error) {
-        console.error('Contact Form Error:', error);
-        res.status(500).json({ error: 'Failed to send message: ' + error.message });
-    }
+// ==================== CONTACT, VERIFICATION & ADMIN SECURITY ROUTES ====================
+registerContactAndSecurityRoutes({
+    target: router,
+    prefix: '',
+    optionalAuth,
+    requireAdmin,
+    contactLimiter,
+    sendMailHelper,
+    jwt,
+    JWT_SECRET,
+    generateOTP,
+    hashData,
 });
 
 // ==================== ADMIN ROUTES (Cryptographically Protected) ====================

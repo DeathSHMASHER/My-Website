@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Users, MessageCircle, Clock, Mail, Phone, User, ChevronDown, ChevronUp, Shield, LogOut, RefreshCw, Inbox, CheckCircle, Eye, Trash2, Brain, Plus, Sparkles } from 'lucide-react';
+import { Users, MessageCircle, Clock, Mail, Phone, User, ChevronDown, ChevronUp, Shield, ShieldCheck, ShieldAlert, LogOut, RefreshCw, Inbox, CheckCircle, Eye, Trash2, Brain, Plus, Sparkles, AlertTriangle } from 'lucide-react';
 
 import { API_URL } from '../config';
 
@@ -18,6 +18,12 @@ const AdminPage = () => {
     const [totalContactMessages, setTotalContactMessages] = useState(0);
     const [loadingMessages, setLoadingMessages] = useState(false);
     const [expandedSessions, setExpandedSessions] = useState(new Set());
+
+    // Contact sub-tab & Suspicion Memory state (Non-verified & Guest accounts)
+    const [messagesSubTab, setMessagesSubTab] = useState('inbox'); // 'inbox' | 'suspicion'
+    const [suspicionLogs, setSuspicionLogs] = useState([]);
+    const [loadingSuspicion, setLoadingSuspicion] = useState(false);
+    const [expandedSuspicions, setExpandedSuspicions] = useState(new Set());
 
     // Altis Living Memory state
     const [memories, setMemories] = useState([]);
@@ -61,6 +67,7 @@ const AdminPage = () => {
         if (adminEmail) {
             fetchUsers();
             fetchContactMessages();
+            fetchSuspicionLogs();
             fetchMemories();
         }
     }, [adminEmail, adminToken]);
@@ -102,6 +109,84 @@ const AdminPage = () => {
         } finally {
             setLoadingMessages(false);
         }
+    };
+
+    const fetchSuspicionLogs = async () => {
+        setLoadingSuspicion(true);
+        try {
+            const res = await fetch(`${API_URL}/admin/suspicion-logs`, {
+                headers: getAuthHeaders(),
+            });
+            const data = await res.json();
+            if (res.ok && data.logs) {
+                setSuspicionLogs(data.logs);
+            }
+        } catch (err) {
+            console.error('Failed to fetch suspicion logs:', err);
+        } finally {
+            setLoadingSuspicion(false);
+        }
+    };
+
+    const handleToggleUserContactVerify = async (userId, currentState, e) => {
+        e.stopPropagation();
+        try {
+            const res = await fetch(`${API_URL}/admin/users/${userId}/contact-verify`, {
+                method: 'PATCH',
+                headers: getAuthHeaders(),
+                body: JSON.stringify({ verified: !currentState }),
+            });
+            const data = await res.json();
+            if (res.ok) {
+                setUsers(prev => prev.map(u => u._id === userId ? {
+                    ...u,
+                    contactVerified: data.contactVerified,
+                    contactVerifiedAt: data.contactVerifiedAt
+                } : u));
+            }
+        } catch (err) {
+            console.error('Failed to toggle user contact verification:', err);
+        }
+    };
+
+    const handleResolveSuspicion = async (id, e) => {
+        e.stopPropagation();
+        try {
+            const res = await fetch(`${API_URL}/admin/suspicion-logs/${id}/resolve`, {
+                method: 'PATCH',
+                headers: getAuthHeaders(),
+            });
+            if (res.ok) {
+                setSuspicionLogs(prev => prev.map(l => l._id === id ? { ...l, resolved: true } : l));
+            }
+        } catch (err) {
+            console.error('Failed to resolve suspicion log:', err);
+        }
+    };
+
+    const handleDeleteSuspicion = async (id, e) => {
+        e.stopPropagation();
+        if (!window.confirm('Delete this suspicion memory entry?')) return;
+        try {
+            const res = await fetch(`${API_URL}/admin/suspicion-logs/${id}`, {
+                method: 'DELETE',
+                headers: getAuthHeaders(),
+            });
+            if (res.ok) {
+                setSuspicionLogs(prev => prev.filter(l => l._id !== id));
+            }
+        } catch (err) {
+            console.error('Failed to delete suspicion log:', err);
+        }
+    };
+
+    const toggleSuspicionExpand = (id) => {
+        setExpandedSuspicions(prev => {
+            const next = new Set(prev);
+            if (next.has(id)) next.delete(id);
+            else next.add(id);
+            return next;
+        });
     };
 
     const fetchMemories = async () => {
@@ -277,6 +362,7 @@ const AdminPage = () => {
     };
 
     const unreadCount = contactMessages.filter(m => !m.read).length;
+    const unresolvedSuspicionCount = suspicionLogs.filter(l => !l.resolved).length;
 
     if (error) {
         return (
@@ -299,8 +385,8 @@ const AdminPage = () => {
                     <h1>Admin Dashboard</h1>
                 </div>
                 <div className="admin-topbar-right">
-                    <button onClick={() => { fetchUsers(); fetchContactMessages(); fetchMemories(); }} className="admin-btn-icon" title="Refresh All">
-                        <RefreshCw size={18} className={loading || loadingMessages || loadingMemories ? 'spin' : ''} />
+                    <button onClick={() => { fetchUsers(); fetchContactMessages(); fetchSuspicionLogs(); fetchMemories(); }} className="admin-btn-icon" title="Refresh All">
+                        <RefreshCw size={18} className={loading || loadingMessages || loadingSuspicion || loadingMemories ? 'spin' : ''} />
                     </button>
                     <span className="admin-email">{adminEmail}</span>
                     <button onClick={() => window.close()} className="admin-btn-icon" title="Close">
@@ -366,6 +452,15 @@ const AdminPage = () => {
                                                 <span className="user-card-username">@{user.username}</span>
                                             </div>
                                             <div className="user-card-stats">
+                                                <button
+                                                    type="button"
+                                                    className={`verify-sender-btn ${user.contactVerified ? 'verified' : ''}`}
+                                                    onClick={(e) => handleToggleUserContactVerify(user._id, user.contactVerified, e)}
+                                                    title={user.contactVerified ? 'Verified for direct messaging without token (click to revoke)' : 'Verify this user so they no longer need a token to message you'}
+                                                >
+                                                    {user.contactVerified ? <ShieldCheck size={14} /> : <Shield size={14} />}
+                                                    <span>{user.contactVerified ? 'Verified Sender' : 'Verify Sender'}</span>
+                                                </button>
                                                 <div className="user-stat">
                                                     <MessageCircle size={14} />
                                                     <span>{user.totalChats} chats</span>
@@ -453,59 +548,175 @@ const AdminPage = () => {
                 {/* ========== CONTACT MESSAGES TAB ========== */}
                 {activeTab === 'messages' && (
                     <>
-                        {loadingMessages ? (
-                            <div className="admin-loading-screen">
-                                <div className="admin-spinner"></div>
-                                <p>Loading messages...</p>
-                            </div>
-                        ) : contactMessages.length === 0 ? (
-                            <div className="admin-empty-state">
-                                <Inbox size={48} />
-                                <h3>No contact messages yet</h3>
-                                <p>Messages from the contact form will appear here.</p>
-                            </div>
-                        ) : (
-                            <div className="admin-messages-list">
-                                {contactMessages.map((msg) => (
-                                    <div key={msg._id} className={`contact-msg-card ${msg.read ? 'read' : 'unread'}`}>
-                                        <div className="contact-msg-header">
-                                            <div className="contact-msg-sender">
-                                                <div className="contact-msg-avatar">{msg.name.charAt(0).toUpperCase()}</div>
-                                                <div>
-                                                    <h4>{msg.name}</h4>
-                                                    <span className="contact-msg-email">{msg.email}</span>
+                        <div className="contact-subtabs">
+                            <button
+                                className={`contact-subtab ${messagesSubTab === 'inbox' ? 'active' : ''}`}
+                                onClick={() => setMessagesSubTab('inbox')}
+                            >
+                                <Inbox size={15} />
+                                Verified Inbox
+                                <span className="subtab-badge">{contactMessages.length}</span>
+                            </button>
+                            <button
+                                className={`contact-subtab suspicion-tab ${messagesSubTab === 'suspicion' ? 'active' : ''}`}
+                                onClick={() => setMessagesSubTab('suspicion')}
+                            >
+                                <ShieldAlert size={15} />
+                                Suspicion Memory & Alerts (Non-Verified & Guests)
+                                {unresolvedSuspicionCount > 0 ? (
+                                    <span className="subtab-badge danger">{unresolvedSuspicionCount}</span>
+                                ) : (
+                                    <span className="subtab-badge">{suspicionLogs.length}</span>
+                                )}
+                            </button>
+                        </div>
+
+                        {messagesSubTab === 'inbox' && (
+                            loadingMessages ? (
+                                <div className="admin-loading-screen">
+                                    <div className="admin-spinner"></div>
+                                    <p>Loading messages...</p>
+                                </div>
+                            ) : contactMessages.length === 0 ? (
+                                <div className="admin-empty-state">
+                                    <Inbox size={48} />
+                                    <h3>No contact messages yet</h3>
+                                    <p>Verified messages from the contact form will appear here.</p>
+                                </div>
+                            ) : (
+                                <div className="admin-messages-list">
+                                    {contactMessages.map((msg) => (
+                                        <div key={msg._id} className={`contact-msg-card ${msg.read ? 'read' : 'unread'}`}>
+                                            <div className="contact-msg-header">
+                                                <div className="contact-msg-sender">
+                                                    <div className="contact-msg-avatar">{msg.name.charAt(0).toUpperCase()}</div>
+                                                    <div>
+                                                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                                                            <h4>{msg.name}</h4>
+                                                            <span className="msg-verified-pill">
+                                                                <ShieldCheck size={12} />
+                                                                {msg.verificationMethod === 'admin_verified_account' ? 'Admin-Verified Account' : `Altis Verified${msg.organization ? ` • ${msg.organization}` : ''}`}
+                                                            </span>
+                                                        </div>
+                                                        <span className="contact-msg-email">{msg.email}</span>
+                                                    </div>
+                                                </div>
+                                                <div className="contact-msg-meta">
+                                                    <span className="contact-msg-date">{formatDate(msg.createdAt)}</span>
+                                                    {!msg.read && (
+                                                        <button
+                                                            className="mark-read-btn"
+                                                            onClick={() => markAsRead(msg._id)}
+                                                            title="Mark as read"
+                                                        >
+                                                            <CheckCircle size={16} />
+                                                            Mark Read
+                                                        </button>
+                                                    )}
+                                                    {msg.read && (
+                                                        <span className="read-badge"><Eye size={12} /> Read</span>
+                                                    )}
+                                                    <button
+                                                        className="delete-btn-icon"
+                                                        onClick={(e) => deleteContactMessage(msg._id, e)}
+                                                        title="Delete message"
+                                                    >
+                                                        <Trash2 size={16} />
+                                                    </button>
                                                 </div>
                                             </div>
-                                            <div className="contact-msg-meta">
-                                                <span className="contact-msg-date">{formatDate(msg.createdAt)}</span>
-                                                {!msg.read && (
-                                                    <button
-                                                        className="mark-read-btn"
-                                                        onClick={() => markAsRead(msg._id)}
-                                                        title="Mark as read"
-                                                    >
-                                                        <CheckCircle size={16} />
-                                                        Mark Read
-                                                    </button>
-                                                )}
-                                                {msg.read && (
-                                                    <span className="read-badge"><Eye size={12} /> Read</span>
-                                                )}
-                                                <button
-                                                    className="delete-btn-icon"
-                                                    onClick={(e) => deleteContactMessage(msg._id, e)}
-                                                    title="Delete message"
-                                                >
-                                                    <Trash2 size={16} />
-                                                </button>
+                                            <div className="contact-msg-body">
+                                                {msg.message}
                                             </div>
                                         </div>
-                                        <div className="contact-msg-body">
-                                            {msg.message}
-                                        </div>
-                                    </div>
-                                ))}
-                            </div>
+                                    ))}
+                                </div>
+                            )
+                        )}
+
+                        {messagesSubTab === 'suspicion' && (
+                            loadingSuspicion ? (
+                                <div className="admin-loading-screen">
+                                    <div className="admin-spinner"></div>
+                                    <p>Loading suspicion memory...</p>
+                                </div>
+                            ) : suspicionLogs.length === 0 ? (
+                                <div className="admin-empty-state">
+                                    <ShieldCheck size={48} />
+                                    <h3>No suspicious activity recorded</h3>
+                                    <p>Suspicious contact attempts or negative chats from guests & unverified accounts will appear here.</p>
+                                </div>
+                            ) : (
+                                <div className="admin-messages-list">
+                                    {suspicionLogs.map((log) => {
+                                        const isExpanded = expandedSuspicions.has(log._id);
+                                        return (
+                                            <div key={log._id} className={`suspicion-card severity-${log.severity || 'medium'} ${log.resolved ? 'resolved' : ''}`}>
+                                                <div className="suspicion-card-header" onClick={() => toggleSuspicionExpand(log._id)}>
+                                                    <div className="suspicion-card-left">
+                                                        <div className="suspicion-icon-badge">
+                                                            <AlertTriangle size={18} />
+                                                        </div>
+                                                        <div>
+                                                            <div className="suspicion-title-row">
+                                                                <h4>{log.reportedId || log.email || log.name || 'Guest Visitor'}</h4>
+                                                                <span className={`suspicion-sev-pill sev-${log.severity || 'medium'}`}>
+                                                                    {(log.severity || 'medium').toUpperCase()}
+                                                                </span>
+                                                                <span className="suspicion-type-pill">
+                                                                    {log.accountType === 'unverified_user' ? 'Unverified Account' : 'Guest'} • {log.source}
+                                                                </span>
+                                                                {log.mailSent && <span className="suspicion-mailed-pill">Mailed Alert ✓</span>}
+                                                            </div>
+                                                            <div className="suspicion-reason-line">{log.reason}</div>
+                                                            {log.searchFindings && (
+                                                                <div className="suspicion-search-line">🔍 Altis Web Search: {log.searchFindings}</div>
+                                                            )}
+                                                        </div>
+                                                    </div>
+                                                    <div className="contact-msg-meta">
+                                                        <span className="contact-msg-date">{formatDate(log.createdAt)}</span>
+                                                        {!log.resolved ? (
+                                                            <button className="mark-read-btn" onClick={(e) => handleResolveSuspicion(log._id, e)}>
+                                                                <CheckCircle size={14} /> Resolve
+                                                            </button>
+                                                        ) : (
+                                                            <span className="read-badge">Resolved</span>
+                                                        )}
+                                                        <button className="delete-btn-icon" onClick={(e) => handleDeleteSuspicion(log._id, e)} title="Delete log">
+                                                            <Trash2 size={15} />
+                                                        </button>
+                                                        {isExpanded ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+                                                    </div>
+                                                </div>
+
+                                                {isExpanded && (
+                                                    <div className="suspicion-transcript">
+                                                        <div className="suspicion-meta-bar">
+                                                            <span>Name: <strong>{log.name || 'N/A'}</strong></span>
+                                                            <span>Email: <strong>{log.email || 'N/A'}</strong></span>
+                                                            {log.organization && <span>Org: <strong>{log.organization}</strong></span>}
+                                                            {log.ipAddress && <span>IP: <strong>{log.ipAddress}</strong></span>}
+                                                        </div>
+                                                        <div className="suspicion-conv-list">
+                                                            {(log.conversation || []).length === 0 ? (
+                                                                <p style={{ color: '#94a3b8', fontSize: '0.82rem' }}>No conversation turns recorded.</p>
+                                                            ) : (
+                                                                log.conversation.map((turn, tIdx) => (
+                                                                    <div key={tIdx} className={`suspicion-turn role-${turn.role}`}>
+                                                                        <span className="turn-role">{turn.role.toUpperCase()}</span>
+                                                                        <span className="turn-text">{turn.content}</span>
+                                                                    </div>
+                                                                ))
+                                                            )}
+                                                        </div>
+                                                    </div>
+                                                )}
+                                            </div>
+                                        );
+                                    })}
+                                </div>
+                            )
                         )}
                     </>
                 )}

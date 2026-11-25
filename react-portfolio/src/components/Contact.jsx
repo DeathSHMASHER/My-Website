@@ -1,25 +1,222 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
+import { ShieldCheck, Sparkles, AlertTriangle, MailCheck, Lock, Send, RefreshCw } from 'lucide-react';
 import { API_URL } from '../config';
 
-const Contact = () => {
+const Contact = ({ loggedInUser }) => {
+    const [name, setName] = useState('');
+    const [email, setEmail] = useState('');
+    const [message, setMessage] = useState('');
+
+    // Verification state: 'idle' | 'verifying' | 'token_pending' | 'verified'
+    const [verifyPhase, setVerifyPhase] = useState('idle');
+    const [canBypassToken, setCanBypassToken] = useState(false);
+    const [sessionId, setSessionId] = useState(null);
+    const [tokenInput, setTokenInput] = useState('');
+    const [contactProofToken, setContactProofToken] = useState(null);
+
+    const [orgName, setOrgName] = useState('');
+    const [searchSummary, setSearchSummary] = useState('');
+    const [welcomeMessage, setWelcomeMessage] = useState('');
+
+    // Altis suspicion challenge state
+    const [isSuspicious, setIsSuspicious] = useState(false);
+    const [suspicionQuestion, setSuspicionQuestion] = useState('');
+    const [suspicionAnswer, setSuspicionAnswer] = useState('');
+    const [altisNote, setAltisNote] = useState('');
+    const [submittingExplanation, setSubmittingExplanation] = useState(false);
+
+    const [verifyError, setVerifyError] = useState('');
+    const [confirmingToken, setConfirmingToken] = useState(false);
+
     const [btnText, setBtnText] = useState('Send Message');
     const [btnStyle, setBtnStyle] = useState({});
+    const [sendingMessage, setSendingMessage] = useState(false);
+
+    // Check if logged-in user is already admin-verified for direct messaging
+    useEffect(() => {
+        let cancelled = false;
+        const checkBypassStatus = async () => {
+            if (!loggedInUser?.token) {
+                setCanBypassToken(false);
+                if (verifyPhase === 'verified' && !contactProofToken) {
+                    setVerifyPhase('idle');
+                    setWelcomeMessage('');
+                }
+                return;
+            }
+            try {
+                const res = await fetch(`${API_URL}/contact/status`, {
+                    headers: { 'Authorization': `Bearer ${loggedInUser.token}` }
+                });
+                const data = await res.json();
+                if (!cancelled && res.ok && data.canBypassToken) {
+                    setCanBypassToken(true);
+                    setVerifyPhase('verified');
+                    setName(prev => prev || data.name || loggedInUser.name || '');
+                    setEmail(prev => prev || data.email || loggedInUser.email || '');
+                    setWelcomeMessage(`Welcome back, ${data.name || loggedInUser.name}! Your account is verified by Admin—you can send messages directly without a token.`);
+                    setVerifyError('');
+                } else if (!cancelled) {
+                    setCanBypassToken(false);
+                }
+            } catch {
+                if (!cancelled) setCanBypassToken(false);
+            }
+        };
+        checkBypassStatus();
+        return () => { cancelled = true; };
+    }, [loggedInUser]);
+
+    const handleResetVerification = () => {
+        if (canBypassToken) return;
+        setVerifyPhase('idle');
+        setSessionId(null);
+        setTokenInput('');
+        setContactProofToken(null);
+        setOrgName('');
+        setSearchSummary('');
+        setWelcomeMessage('');
+        setIsSuspicious(false);
+        setSuspicionQuestion('');
+        setSuspicionAnswer('');
+        setAltisNote('');
+        setVerifyError('');
+    };
+
+    const handleRequestVerification = async () => {
+        setVerifyError('');
+        setAltisNote('');
+        if (!name.trim() || !email.trim()) {
+            setVerifyError('Please enter both your real name and official/workspace or name-matched personal email ID.');
+            return;
+        }
+
+        setVerifyPhase('verifying');
+        try {
+            const headers = { 'Content-Type': 'application/json' };
+            if (loggedInUser?.token) headers['Authorization'] = `Bearer ${loggedInUser.token}`;
+
+            const res = await fetch(`${API_URL}/contact/request-verification`, {
+                method: 'POST',
+                headers,
+                body: JSON.stringify({ name: name.trim(), email: email.trim() }),
+            });
+            const data = await res.json().catch(() => ({}));
+
+            if (!res.ok) {
+                setVerifyPhase('idle');
+                setVerifyError(data.error || 'Could not verify this email ID.');
+                return;
+            }
+
+            if (data.alreadyVerified) {
+                setCanBypassToken(true);
+                setVerifyPhase('verified');
+                setWelcomeMessage(data.welcomeMessage || `Welcome back, ${name.trim()}!`);
+                return;
+            }
+
+            setSessionId(data.sessionId);
+            setOrgName(data.organizationName || '');
+            setSearchSummary(data.searchSummary || '');
+            setIsSuspicious(Boolean(data.suspicious));
+            setSuspicionQuestion(data.followUpQuestion || '');
+            setAltisNote(data.message || '');
+            setVerifyPhase('token_pending');
+        } catch (err) {
+            setVerifyPhase('idle');
+            setVerifyError('Network error while connecting to Altis verification.');
+        }
+    };
+
+    const handleSubmitSuspicionAnswer = async () => {
+        if (!suspicionAnswer.trim() || !sessionId) return;
+        setSubmittingExplanation(true);
+        setVerifyError('');
+        try {
+            const headers = { 'Content-Type': 'application/json' };
+            if (loggedInUser?.token) headers['Authorization'] = `Bearer ${loggedInUser.token}`;
+
+            const res = await fetch(`${API_URL}/contact/respond-suspicion`, {
+                method: 'POST',
+                headers,
+                body: JSON.stringify({ sessionId, answer: suspicionAnswer.trim() }),
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) {
+                setVerifyError(data.error || 'Could not process your response.');
+            } else {
+                setAltisNote(data.reply || '');
+                setIsSuspicious(Boolean(data.stillSuspicious));
+                if (data.cleared) {
+                    setSuspicionQuestion('');
+                }
+            }
+        } catch {
+            setVerifyError('Failed to send explanation to Altis.');
+        } finally {
+            setSubmittingExplanation(false);
+        }
+    };
+
+    const handleConfirmToken = async () => {
+        if (!tokenInput.trim() || !sessionId) {
+            setVerifyError('Please enter the 6-digit unique number sent to your email.');
+            return;
+        }
+        setConfirmingToken(true);
+        setVerifyError('');
+        try {
+            const headers = { 'Content-Type': 'application/json' };
+            if (loggedInUser?.token) headers['Authorization'] = `Bearer ${loggedInUser.token}`;
+
+            const res = await fetch(`${API_URL}/contact/verify-token`, {
+                method: 'POST',
+                headers,
+                body: JSON.stringify({ sessionId, token: tokenInput.trim() }),
+            });
+            const data = await res.json().catch(() => ({}));
+
+            if (!res.ok) {
+                setVerifyError(data.error || 'Token verification failed.');
+                return;
+            }
+
+            setContactProofToken(data.contactProofToken);
+            setOrgName(data.organizationName || orgName);
+            setWelcomeMessage(data.welcomeMessage || `Welcome, ${name.trim()}!`);
+            setVerifyPhase('verified');
+        } catch {
+            setVerifyError('Network error while confirming token.');
+        } finally {
+            setConfirmingToken(false);
+        }
+    };
+
+    const canSendMessage = verifyPhase === 'verified' && (canBypassToken || Boolean(contactProofToken));
 
     const handleSubmit = async (e) => {
         e.preventDefault();
+        if (!canSendMessage || sendingMessage) return;
 
-        const name = e.target.name.value;
-        const email = e.target.email.value;
-        const message = e.target.message.value;
-
+        setSendingMessage(true);
         setBtnText('Sending...');
         setBtnStyle({});
+        setVerifyError('');
 
         try {
+            const headers = { 'Content-Type': 'application/json' };
+            if (loggedInUser?.token) headers['Authorization'] = `Bearer ${loggedInUser.token}`;
+
             const response = await fetch(`${API_URL}/contact`, {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ name, email, message })
+                headers,
+                body: JSON.stringify({
+                    name: name.trim(),
+                    email: email.trim(),
+                    message: message.trim(),
+                    contactProofToken,
+                }),
             });
 
             const data = await response.json().catch(() => ({}));
@@ -27,10 +224,10 @@ const Contact = () => {
             if (response.ok) {
                 setBtnText('Message Sent! \u2713');
                 setBtnStyle({ background: 'linear-gradient(135deg,#10b981,#059669)' });
+                setMessage('');
                 setTimeout(() => {
                     setBtnText('Send Message');
                     setBtnStyle({});
-                    e.target.reset();
                 }, 3000);
             } else {
                 setBtnText(data.error || 'Error Sending!');
@@ -48,6 +245,8 @@ const Contact = () => {
                 setBtnText('Send Message');
                 setBtnStyle({});
             }, 3000);
+        } finally {
+            setSendingMessage(false);
         }
     };
 
@@ -57,7 +256,7 @@ const Contact = () => {
                 <div className="section-header reveal">
                     <div className="section-label">Get In Touch</div>
                     <h2 className="section-title">Let's <span className="gradient-text">Connect</span></h2>
-                    <p className="section-desc">Have a project idea, a question, or just want to say hello? I'd love to hear from you.</p>
+                    <p className="section-desc">Protected by Altis Identity Sentinel — verify your official workspace ID or a personal email containing your real name (Admin-verified accounts message directly).</p>
                 </div>
                 <div className="contact-grid">
                     <div className="contact-info reveal">
@@ -93,22 +292,219 @@ const Contact = () => {
                             </a>
                         </div>
                     </div>
+
                     <div className="contact-form liquid-glass reveal reveal-delay-1">
                         <form id="contactForm" onSubmit={handleSubmit}>
                             <div className="form-group">
                                 <label htmlFor="name">Your Name</label>
-                                <input type="text" id="name" placeholder="Shahriyar Taufik" required />
+                                <input
+                                    type="text"
+                                    id="name"
+                                    placeholder="Your Full Name"
+                                    value={name}
+                                    onChange={(e) => setName(e.target.value)}
+                                    disabled={verifyPhase === 'verifying' || (verifyPhase === 'verified' && !canBypassToken)}
+                                    required
+                                />
                             </div>
+
                             <div className="form-group">
-                                <label htmlFor="email">Your Email</label>
-                                <input type="email" id="email" placeholder="shahriyar@gmail.com" required />
+                                <label htmlFor="email">Official or Name-Matched Personal Email ID</label>
+                                <input
+                                    type="email"
+                                    id="email"
+                                    placeholder="firstname.lastname@gmail.com or name@company.com"
+                                    value={email}
+                                    onChange={(e) => setEmail(e.target.value)}
+                                    disabled={verifyPhase === 'verifying' || verifyPhase === 'token_pending' || (verifyPhase === 'verified' && !canBypassToken)}
+                                    required
+                                />
+                                {!canBypassToken && verifyPhase === 'idle' && (
+                                    <small style={{ display: 'block', marginTop: '6px', fontSize: '0.76rem', color: 'var(--text2)' }}>
+                                        Use your official workspace/organization email, or a personal email (Gmail, Yahoo, Outlook, etc.) that has your real name on it.
+                                    </small>
+                                )}
                             </div>
+
+                            {/* Step 1: Verify ID Trigger */}
+                            {verifyPhase === 'idle' && (
+                                <button
+                                    type="button"
+                                    onClick={handleRequestVerification}
+                                    className="btn btn-outline"
+                                    style={{ width: '100%', justifyContent: 'center', marginBottom: '16px', gap: '8px', borderColor: 'rgba(0, 240, 255, 0.45)', color: '#00F0FF' }}
+                                >
+                                    <Sparkles size={16} />
+                                    Verify Identity with Altis & Send Token
+                                </button>
+                            )}
+
+                            {/* Buffering State: Altis searching & verifying */}
+                            {verifyPhase === 'verifying' && (
+                                <div className="altis-verify-buffering" style={{
+                                    padding: '16px',
+                                    borderRadius: '14px',
+                                    background: 'rgba(0, 240, 255, 0.08)',
+                                    border: '1px solid rgba(0, 240, 255, 0.3)',
+                                    marginBottom: '16px',
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    gap: '12px'
+                                }}>
+                                    <RefreshCw size={20} className="spin" style={{ color: '#00F0FF', flexShrink: 0 }} />
+                                    <div>
+                                        <div style={{ fontWeight: 600, color: '#fff', fontSize: '0.9rem' }}>Your identity is being verified by Altis...</div>
+                                        <div style={{ color: '#94a3b8', fontSize: '0.78rem', marginTop: '2px' }}>
+                                            Researching your identity{email.includes('@') ? ` (${email.split('@')[1]})` : ''} over the internet & generating your unique token.
+                                        </div>
+                                    </div>
+                                </div>
+                            )}
+
+                            {/* Step 2: Token Entry & Optional Suspicion Follow-up */}
+                            {verifyPhase === 'token_pending' && (
+                                <div style={{
+                                    padding: '16px',
+                                    borderRadius: '14px',
+                                    background: isSuspicious ? 'rgba(244, 63, 94, 0.08)' : 'rgba(123, 115, 255, 0.08)',
+                                    border: isSuspicious ? '1px solid rgba(244, 63, 94, 0.4)' : '1px solid rgba(0, 240, 255, 0.3)',
+                                    marginBottom: '16px'
+                                }}>
+                                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px' }}>
+                                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontWeight: 600, fontSize: '0.86rem', color: isSuspicious ? '#fda4af' : '#00F0FF' }}>
+                                            {isSuspicious ? <AlertTriangle size={15} /> : <MailCheck size={15} />}
+                                            {isSuspicious ? 'Altis Security Follow-Up Required' : `Altis Check: ${orgName || 'Workspace Verified'}`}
+                                        </span>
+                                        <button
+                                            type="button"
+                                            onClick={handleResetVerification}
+                                            style={{ background: 'none', border: 'none', color: '#94a3b8', fontSize: '0.75rem', cursor: 'pointer', textDecoration: 'underline' }}
+                                        >
+                                            Change Email
+                                        </button>
+                                    </div>
+
+                                    {searchSummary && (
+                                        <p style={{ fontSize: '0.8rem', color: '#cbd5e1', marginBottom: '10px', lineHeight: 1.45 }}>
+                                            {searchSummary}
+                                        </p>
+                                    )}
+
+                                    {altisNote && (
+                                        <p style={{ fontSize: '0.8rem', color: '#67e8f9', marginBottom: '10px', lineHeight: 1.45 }}>
+                                            {altisNote}
+                                        </p>
+                                    )}
+
+                                    {isSuspicious && suspicionQuestion && (
+                                        <div style={{ marginBottom: '12px', padding: '10px', borderRadius: '10px', background: 'rgba(0,0,0,0.28)' }}>
+                                            <div style={{ fontSize: '0.82rem', color: '#fecdd3', fontWeight: 600, marginBottom: '8px' }}>
+                                                Altis asks: "{suspicionQuestion}"
+                                            </div>
+                                            <div style={{ display: 'flex', gap: '8px' }}>
+                                                <input
+                                                    type="text"
+                                                    placeholder="Reply to Altis to clarify..."
+                                                    value={suspicionAnswer}
+                                                    onChange={(e) => setSuspicionAnswer(e.target.value)}
+                                                    style={{ flex: 1, padding: '8px 12px', fontSize: '0.85rem' }}
+                                                />
+                                                <button
+                                                    type="button"
+                                                    onClick={handleSubmitSuspicionAnswer}
+                                                    disabled={submittingExplanation}
+                                                    className="btn btn-primary"
+                                                    style={{ padding: '8px 14px', fontSize: '0.82rem' }}
+                                                >
+                                                    {submittingExplanation ? 'Checking...' : 'Answer'}
+                                                </button>
+                                            </div>
+                                        </div>
+                                    )}
+
+                                    <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                                        <input
+                                            type="text"
+                                            inputMode="numeric"
+                                            placeholder="Enter 6-digit mailed token"
+                                            value={tokenInput}
+                                            onChange={(e) => setTokenInput(e.target.value)}
+                                            disabled={isSuspicious}
+                                            style={{ flex: 1, letterSpacing: '3px', fontWeight: 600 }}
+                                        />
+                                        <button
+                                            type="button"
+                                            onClick={handleConfirmToken}
+                                            disabled={confirmingToken || isSuspicious}
+                                            className="btn btn-primary"
+                                            style={{ padding: '10px 16px', whiteSpace: 'nowrap' }}
+                                        >
+                                            {confirmingToken ? 'Checking...' : 'Confirm Token'}
+                                        </button>
+                                    </div>
+                                </div>
+                            )}
+
+                            {/* Step 3: Verified Welcome Banner */}
+                            {verifyPhase === 'verified' && welcomeMessage && (
+                                <div style={{
+                                    padding: '12px 14px',
+                                    borderRadius: '12px',
+                                    background: 'rgba(16, 185, 129, 0.12)',
+                                    border: '1px solid rgba(16, 185, 129, 0.4)',
+                                    color: '#6ee7b7',
+                                    fontSize: '0.84rem',
+                                    marginBottom: '16px',
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    gap: '10px'
+                                }}>
+                                    <ShieldCheck size={18} style={{ flexShrink: 0, color: '#34d399' }} />
+                                    <span>{welcomeMessage}</span>
+                                </div>
+                            )}
+
+                            {verifyError && (
+                                <div style={{
+                                    padding: '10px 12px',
+                                    borderRadius: '10px',
+                                    background: 'rgba(239, 68, 68, 0.14)',
+                                    border: '1px solid rgba(239, 68, 68, 0.4)',
+                                    color: '#fca5a5',
+                                    fontSize: '0.82rem',
+                                    marginBottom: '14px'
+                                }}>
+                                    {verifyError}
+                                </div>
+                            )}
+
                             <div className="form-group">
                                 <label htmlFor="message">Message</label>
-                                <textarea id="message" placeholder="Tell me about your project..." required></textarea>
+                                    <textarea
+                                    id="message"
+                                    placeholder={canSendMessage ? 'Tell me about your project or inquiry...' : 'Verify your email identity with Altis above to unlock messaging...'}
+                                    value={message}
+                                    onChange={(e) => setMessage(e.target.value)}
+                                    disabled={!canSendMessage}
+                                    required
+                                ></textarea>
                             </div>
-                            <button type="submit" className="btn btn-primary" style={{ width: '100%', justifyContent: 'center', ...btnStyle }}>
-                                {btnText}
+
+                            <button
+                                type="submit"
+                                className="btn btn-primary"
+                                disabled={!canSendMessage || sendingMessage}
+                                style={{
+                                    width: '100%',
+                                    justifyContent: 'center',
+                                    gap: '8px',
+                                    opacity: canSendMessage ? 1 : 0.48,
+                                    cursor: canSendMessage ? 'pointer' : 'not-allowed',
+                                    ...btnStyle,
+                                }}
+                            >
+                                {canSendMessage ? <Send size={16} /> : <Lock size={16} />}
+                                {canSendMessage ? btnText : 'Verify Identity to Unlock Send Message'}
                             </button>
                         </form>
                     </div>
