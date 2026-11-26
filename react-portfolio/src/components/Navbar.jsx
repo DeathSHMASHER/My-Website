@@ -1,14 +1,33 @@
-import { useState, useEffect } from 'react';
-import { Menu, X, LogOut } from 'lucide-react';
+import { useState, useEffect, useRef } from 'react';
+import { Menu, X } from 'lucide-react';
 
 const Navbar = ({ loggedInUser, onLogout, onLoginClick }) => {
     const [isOpen, setIsOpen] = useState(false);
     const [scrolled, setScrolled] = useState(false);
     const [activeSection, setActiveSection] = useState('hero');
     const [hoveredSection, setHoveredSection] = useState(null);
-    const [indicatorStyle, setIndicatorStyle] = useState({ opacity: 0, left: 0, width: 0, scaleX: 1, scale: 1, isMoving: false });
+    const [indicatorStyle, setIndicatorStyle] = useState({ opacity: 0, left: 0, width: 0, scaleX: 1, scaleY: 1, isMoving: false });
     const [isClicking, setIsClicking] = useState(false);
     const [isChatActive, setIsChatActive] = useState(false);
+    const [isPointerInPill, setIsPointerInPill] = useState(false);
+    const moveTimeoutRef = useRef(null);
+    const prevTargetRef = useRef(null);
+    const targetIdRef = useRef('hero');
+    const navLinksRef = useRef(null);
+
+    const handleGlassPointerMove = (e) => {
+        const rect = e.currentTarget.getBoundingClientRect();
+        if (!rect.width || !rect.height) return;
+        const x = ((e.clientX - rect.left) / rect.width) * 100;
+        const y = ((e.clientY - rect.top) / rect.height) * 100;
+        e.currentTarget.style.setProperty('--liquid-x', `${x.toFixed(1)}%`);
+        e.currentTarget.style.setProperty('--liquid-y', `${y.toFixed(1)}%`);
+    };
+
+    const handleGlassPointerLeave = (e) => {
+        e.currentTarget.style.removeProperty('--liquid-x');
+        e.currentTarget.style.removeProperty('--liquid-y');
+    };
 
     useEffect(() => {
         const handleChatState = (e) => {
@@ -49,57 +68,121 @@ const Navbar = ({ loggedInUser, onLogout, onLoginClick }) => {
     }, []);
 
     useEffect(() => {
-        const updateIndicator = () => {
+        const targetId = hoveredSection || activeSection || 'hero';
+        targetIdRef.current = targetId;
+
+        const rafId = requestAnimationFrame(() => {
             if (window.innerWidth <= 768) {
                 setIndicatorStyle(prev => ({ ...prev, opacity: 0 }));
                 return;
             }
 
-            // Target either the hovered link, or fallback to the active section (default 'hero' / Home)
-            let targetId = hoveredSection || activeSection || 'hero';
+            const navList = navLinksRef.current;
+            const targetLink = navList
+                ? navList.querySelector(`a[href="#${targetId}"]`)
+                : document.querySelector(`.nav-links a[href="#${targetId}"]`);
 
-            let targetLink = document.querySelector(`.nav-links a[href="#${targetId}"]`);
-
-            if (targetId === 'resume') {
-                targetLink = document.querySelector(`.nav-links a[href="https://drive.google.com/file/d/187WW4781PgCIR7DMkA_Wb4xzLqsIlx1c/view?usp=sharing"]`);
+            if (!targetLink) {
+                setIndicatorStyle(prev => ({ ...prev, opacity: 0 }));
+                return;
             }
 
-            if (targetLink) {
-                const parent = targetLink.closest('li');
-                if (parent) {
-                    setIndicatorStyle(prev => {
-                        const isMoving = prev.left !== 0 && Math.abs(prev.left - parent.offsetLeft) > 10;
-                        const stretchScale = isMoving ? 1.2 : 1;
-                        const growScale = isMoving ? 1.08 : 1;
+            const parent = targetLink.closest('li');
+            if (!parent) return;
 
-                        return {
-                            opacity: 1,
-                            left: parent.offsetLeft,
-                            width: parent.offsetWidth,
-                            scaleX: stretchScale,
-                            scale: growScale,
-                            isMoving: isMoving
-                        };
-                    });
+            const nextLeft = parent.offsetLeft;
+            const nextWidth = parent.offsetWidth;
+            const isTabSwitch = prevTargetRef.current !== null && prevTargetRef.current !== targetId;
+            prevTargetRef.current = targetId;
 
-                    setTimeout(() => {
-                        setIndicatorStyle(prev => ({ ...prev, scaleX: 1, scale: 1, isMoving: false }));
-                    }, 280);
-                }
-            } else {
+            if (!isTabSwitch) {
+                setIndicatorStyle(prev => ({
+                    ...prev,
+                    opacity: 1,
+                    left: nextLeft,
+                    width: nextWidth,
+                }));
+                return;
+            }
+
+            setIndicatorStyle(prev => {
+                const distance = prev.opacity ? Math.abs(prev.left - nextLeft) : 0;
+                // Visible Apple Liquid Glass swell while sliding across tabs, then shrink to rest
+                const stretchX = Math.min(1.30, 1.16 + distance / 1200);
+                const swellY = 1.34;
+
+                return {
+                    opacity: 1,
+                    left: nextLeft,
+                    width: nextWidth,
+                    scaleX: stretchX,
+                    scaleY: swellY,
+                    isMoving: true
+                };
+            });
+
+            if (moveTimeoutRef.current) clearTimeout(moveTimeoutRef.current);
+            moveTimeoutRef.current = setTimeout(() => {
+                setIndicatorStyle(prev => ({
+                    ...prev,
+                    scaleX: 1,
+                    scaleY: 1,
+                    isMoving: false
+                }));
+                moveTimeoutRef.current = null;
+            }, 340);
+        });
+
+        return () => cancelAnimationFrame(rafId);
+    }, [activeSection, hoveredSection]);
+
+    // Sync indicator position on scroll/resize/fonts without canceling an active slide grow animation
+    useEffect(() => {
+        const syncPositionOnly = () => {
+            if (window.innerWidth <= 768) {
                 setIndicatorStyle(prev => ({ ...prev, opacity: 0 }));
+                return;
+            }
+            const targetId = targetIdRef.current || 'hero';
+            const navList = navLinksRef.current;
+            const targetLink = navList
+                ? navList.querySelector(`a[href="#${targetId}"]`)
+                : document.querySelector(`.nav-links a[href="#${targetId}"]`);
+            const parent = targetLink?.closest('li');
+            if (parent) {
+                setIndicatorStyle(prev => ({
+                    ...prev,
+                    opacity: 1,
+                    left: parent.offsetLeft,
+                    width: parent.offsetWidth,
+                }));
             }
         };
 
-        updateIndicator();
-        window.addEventListener('resize', updateIndicator);
-        const timeoutId = setTimeout(updateIndicator, 100);
+        const rafId = requestAnimationFrame(syncPositionOnly);
+        window.addEventListener('resize', syncPositionOnly);
+        let mounted = true;
+        if (document.fonts && document.fonts.ready) {
+            document.fonts.ready.then(() => {
+                if (mounted) syncPositionOnly();
+            });
+        }
 
         return () => {
-            window.removeEventListener('resize', updateIndicator);
-            clearTimeout(timeoutId);
+            mounted = false;
+            cancelAnimationFrame(rafId);
+            window.removeEventListener('resize', syncPositionOnly);
         };
-    }, [activeSection, hoveredSection]);
+    }, [scrolled]);
+
+    useEffect(() => {
+        return () => {
+            if (moveTimeoutRef.current) {
+                clearTimeout(moveTimeoutRef.current);
+                moveTimeoutRef.current = null;
+            }
+        };
+    }, []);
 
     const handleOpenChatbot = (e) => {
         if (e) {
@@ -142,47 +225,58 @@ const Navbar = ({ loggedInUser, onLogout, onLoginClick }) => {
             <nav className="container">
                 <div className="nav-brand">
                     {loggedInUser ? (
-                        <button onClick={onLogout} className="nav-auth-toggle logout-toggle" title="Logout">
+                        <button
+                            onClick={onLogout}
+                            onMouseMove={handleGlassPointerMove}
+                            onMouseLeave={handleGlassPointerLeave}
+                            className="nav-auth-toggle logout-toggle apple-liquid-pill"
+                            title="Logout"
+                        >
                             <span className="nav-logo text-default" style={{ textTransform: 'capitalize' }}>
                                 {loggedInUser.name.split(' ')[0]}
                             </span>
                             <span className="text-hover" style={{ fontFamily: '"Space Grotesk", sans-serif' }}>Logout</span>
                         </button>
                     ) : (
-                        <button onClick={onLoginClick} className="nav-auth-toggle login-toggle" title="Login">
+                        <button
+                            onClick={onLoginClick}
+                            onMouseMove={handleGlassPointerMove}
+                            onMouseLeave={handleGlassPointerLeave}
+                            className="nav-auth-toggle login-toggle apple-liquid-pill"
+                            title="Login"
+                        >
                             <span className="nav-logo text-default">ST</span>
                             <span className="nav-logo text-hover">Login</span>
                         </button>
                     )}
                 </div>
 
-                {/* Center Navigation Pill (Desktop) */}
+                {/* Center Navigation Pill (Desktop — Apple Liquid Glass) */}
                 <div className="nav-center-pill">
                     <ul
-                        className="nav-links"
+                        ref={navLinksRef}
+                        className={`nav-links ${isPointerInPill ? 'pointer-active' : ''}`}
                         id="navLinks"
-                        onMouseMove={(e) => {
-                            const rect = e.currentTarget.getBoundingClientRect();
-                            const x = ((e.clientX - rect.left) / rect.width) * 100;
-                            e.currentTarget.style.setProperty('--liquid-x', `${x.toFixed(1)}%`);
-                        }}
+                        onMouseEnter={() => setIsPointerInPill(true)}
+                        onMouseMove={handleGlassPointerMove}
                         onMouseLeave={(e) => {
+                            setIsPointerInPill(false);
                             setHoveredSection(null);
                             setIsClicking(false);
-                            e.currentTarget.style.removeProperty('--liquid-x');
+                            handleGlassPointerLeave(e);
                         }}
                         onMouseUp={() => setIsClicking(false)}
                         onTouchEnd={() => setIsClicking(false)}
                     >
+                        <span className="nav-glass-bg" aria-hidden="true" />
                         <div
-                            className={`nav-indicator ${isClicking || indicatorStyle.isMoving ? 'clear-glass' : 'blur-glass'}`}
+                            className={`nav-indicator ${isClicking ? 'is-pressing clear-glass' : ''} ${indicatorStyle.isMoving ? 'is-moving clear-glass' : 'blur-glass'} ${hoveredSection ? 'is-hovering' : ''}`}
                             id="navIndicator"
                             style={{
                                 opacity: indicatorStyle.opacity,
                                 left: `${indicatorStyle.left}px`,
                                 width: `${indicatorStyle.width}px`,
-                                transform: `translateY(-50%) scaleX(${indicatorStyle.scaleX}) scale(${isClicking ? 0.88 : indicatorStyle.scale || 1})`,
-                                transition: 'left 0.4s cubic-bezier(0.22, 1, 0.36, 1), width 0.3s cubic-bezier(0.22, 1, 0.36, 1), transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1), opacity 0.3s ease',
+                                transform: `translateY(-50%) scaleX(${isClicking ? 1.20 : indicatorStyle.scaleX}) scaleY(${isClicking ? 1.32 : (indicatorStyle.scaleY || 1)})`,
                             }}
                         />
                         {navSections.map(({ id, label }) => {
@@ -194,6 +288,7 @@ const Navbar = ({ loggedInUser, onLogout, onLoginClick }) => {
                                 >
                                     <a
                                         href={`#${id}`}
+                                        onClick={() => setActiveSection(id)}
                                         onMouseDown={() => setIsClicking(true)}
                                         onTouchStart={() => setIsClicking(true)}
                                         className={isCurrentHighlight ? 'active' : ''}
@@ -206,11 +301,13 @@ const Navbar = ({ loggedInUser, onLogout, onLoginClick }) => {
                     </ul>
                 </div>
 
-                {/* Right Side Actions: Liquid Glass "Ask Altis AI" Button + Hamburger */}
+                {/* Right Side Actions: Apple Liquid Glass "Ask Altis AI" Button + Hamburger */}
                 <div className="nav-actions">
                     <button
                         className={`use-ai-btn altis-nav-cyber-btn altis-liquid-glass-btn ${isChatActive ? 'morph-hidden' : ''}`}
                         onClick={handleOpenChatbot}
+                        onMouseMove={handleGlassPointerMove}
+                        onMouseLeave={handleGlassPointerLeave}
                         aria-label="Open Altis AI Assistant"
                         id="navAskAltisBtn"
                     >

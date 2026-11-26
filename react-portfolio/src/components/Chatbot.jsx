@@ -636,68 +636,115 @@ const Chatbot = ({ loggedInUser, setLoggedInUser, setShowAuthModal }) => {
             }
             const now = ctx.currentTime;
 
-            // Gentle master lowpass to keep harmonics silky and glass-like
+            // Warm modern acoustic master filter (keeps sound sleek, rounded, never harsh)
             const masterFilter = ctx.createBiquadFilter();
             masterFilter.type = 'lowpass';
-            masterFilter.frequency.setValueAtTime(toMax ? 1600 : 3200, now);
-            masterFilter.frequency.exponentialRampToValueAtTime(toMax ? 4200 : 1200, now + 0.52);
+            masterFilter.frequency.setValueAtTime(toMax ? 2400 : 2100, now);
+            masterFilter.frequency.exponentialRampToValueAtTime(toMax ? 3400 : 920, now + 0.28);
             masterFilter.connect(ctx.destination);
 
-            const scheduleBellVoice = (freq, startOffset, duration, peakGain, detuneCents = 0) => {
-                const start = now + startOffset;
-                const osc = ctx.createOscillator();
-                const oscHarmonic = ctx.createOscillator();
-                const gain = ctx.createGain();
+            // 1. Subtle tactile micro-detent glass click (ultra-short 14ms filtered impulse)
+            const clickFrames = Math.max(1, Math.floor(ctx.sampleRate * 0.014));
+            const clickBuffer = ctx.createBuffer(1, clickFrames, ctx.sampleRate);
+            const clickData = clickBuffer.getChannelData(0);
+            for (let i = 0; i < clickFrames; i++) {
+                const env = Math.pow(1 - i / clickFrames, 2.8);
+                clickData[i] = (Math.random() * 2 - 1) * env;
+            }
+            const clickSource = ctx.createBufferSource();
+            clickSource.buffer = clickBuffer;
 
-                osc.type = 'sine';
-                osc.frequency.setValueAtTime(freq, start);
-                oscHarmonic.type = 'triangle';
-                oscHarmonic.frequency.setValueAtTime(freq * 2, start);
-                oscHarmonic.detune.setValueAtTime(detuneCents, start);
+            const clickBand = ctx.createBiquadFilter();
+            clickBand.type = 'bandpass';
+            clickBand.frequency.setValueAtTime(toMax ? 2250 : 1550, now);
+            clickBand.Q.setValueAtTime(1.8, now);
 
-                const harmonicGain = ctx.createGain();
-                harmonicGain.gain.setValueAtTime(0.18, start);
+            const clickGain = ctx.createGain();
+            clickGain.gain.setValueAtTime(toMax ? 0.045 : 0.036, now);
+            clickGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.015);
 
-                gain.gain.setValueAtTime(0.0001, start);
-                gain.gain.linearRampToValueAtTime(peakGain, start + 0.022);
-                gain.gain.exponentialRampToValueAtTime(0.0001, start + duration);
+            clickSource.connect(clickBand);
+            clickBand.connect(clickGain);
+            clickGain.connect(ctx.destination);
+            clickSource.start(now);
 
-                osc.connect(gain);
-                oscHarmonic.connect(harmonicGain);
-                harmonicGain.connect(gain);
-                gain.connect(masterFilter);
+            // Soft damped haptic body tap (~32ms)
+            const tapOsc = ctx.createOscillator();
+            const tapGain = ctx.createGain();
+            tapOsc.type = 'sine';
+            tapOsc.frequency.setValueAtTime(toMax ? 190 : 160, now);
+            tapOsc.frequency.exponentialRampToValueAtTime(toMax ? 105 : 82, now + 0.032);
+            tapGain.gain.setValueAtTime(0.0001, now);
+            tapGain.gain.linearRampToValueAtTime(0.038, now + 0.004);
+            tapGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.038);
+            tapOsc.connect(tapGain);
+            tapGain.connect(ctx.destination);
+            tapOsc.start(now);
+            tapOsc.stop(now + 0.042);
 
-                osc.start(start);
-                oscHarmonic.start(start);
-                osc.stop(start + duration + 0.02);
-                oscHarmonic.stop(start + duration + 0.02);
-            };
+            // 2. Modern velocity pitch-glide glass tone (sleek OS / flagship UI switch)
+            const bodyOsc = ctx.createOscillator();
+            const overtoneOsc = ctx.createOscillator();
+            const bodyGain = ctx.createGain();
+            const overtoneGain = ctx.createGain();
 
-            // Subtle warm liquid-glass swell synced to the 650ms border-light sweep
-            const padOsc = ctx.createOscillator();
-            const padGain = ctx.createGain();
-            padOsc.type = 'sine';
-            padOsc.frequency.setValueAtTime(toMax ? 293.66 : 392.0, now);
-            padOsc.frequency.exponentialRampToValueAtTime(toMax ? 440.0 : 261.63, now + 0.55);
-            padGain.gain.setValueAtTime(0.0001, now);
-            padGain.gain.linearRampToValueAtTime(0.024, now + 0.06);
-            padGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.64);
-            padOsc.connect(padGain);
-            padGain.connect(masterFilter);
-            padOsc.start(now);
-            padOsc.stop(now + 0.66);
+            bodyOsc.type = 'sine';
+            overtoneOsc.type = 'sine';
 
             if (toMax) {
-                // Pro -> MAX: Ascending crystalline glass triad (D5 -> A5 -> D6, ~650ms)
-                scheduleBellVoice(587.33, 0.0, 0.48, 0.032, 3);
-                scheduleBellVoice(880.0, 0.095, 0.50, 0.030, -4);
-                scheduleBellVoice(1174.66, 0.19, 0.46, 0.028, 5);
+                // Pro -> MAX: Silky upward fifth glide (A4 -> E5) with airy glassy overtone
+                bodyOsc.frequency.setValueAtTime(440.0, now + 0.008);
+                bodyOsc.frequency.exponentialRampToValueAtTime(659.25, now + 0.115);
+
+                overtoneOsc.frequency.setValueAtTime(880.0, now + 0.008);
+                overtoneOsc.frequency.exponentialRampToValueAtTime(1318.5, now + 0.125);
+
+                bodyGain.gain.setValueAtTime(0.0001, now);
+                bodyGain.gain.linearRampToValueAtTime(0.044, now + 0.024);
+                bodyGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.36);
+
+                overtoneGain.gain.setValueAtTime(0.0001, now);
+                overtoneGain.gain.linearRampToValueAtTime(0.012, now + 0.032);
+                overtoneGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.31);
+
+                // Delicate confirmation shimmer note (B5)
+                const airOsc = ctx.createOscillator();
+                const airGain = ctx.createGain();
+                airOsc.type = 'sine';
+                airOsc.frequency.setValueAtTime(987.77, now + 0.055);
+                airGain.gain.setValueAtTime(0.0001, now + 0.055);
+                airGain.gain.linearRampToValueAtTime(0.015, now + 0.085);
+                airGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.38);
+                airOsc.connect(airGain);
+                airGain.connect(masterFilter);
+                airOsc.start(now + 0.055);
+                airOsc.stop(now + 0.40);
             } else {
-                // MAX -> Pro: Descending calm crystal resolution (C6 -> G5 -> C5, ~650ms)
-                scheduleBellVoice(1046.5, 0.0, 0.42, 0.028, -3);
-                scheduleBellVoice(783.99, 0.095, 0.48, 0.028, 4);
-                scheduleBellVoice(523.25, 0.19, 0.46, 0.030, -2);
+                // MAX -> Pro: Clean, calm downward settle glide (D5 -> G4)
+                bodyOsc.frequency.setValueAtTime(587.33, now + 0.006);
+                bodyOsc.frequency.exponentialRampToValueAtTime(392.0, now + 0.095);
+
+                overtoneOsc.frequency.setValueAtTime(1174.66, now + 0.006);
+                overtoneOsc.frequency.exponentialRampToValueAtTime(783.99, now + 0.095);
+
+                bodyGain.gain.setValueAtTime(0.0001, now);
+                bodyGain.gain.linearRampToValueAtTime(0.040, now + 0.018);
+                bodyGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.27);
+
+                overtoneGain.gain.setValueAtTime(0.0001, now);
+                overtoneGain.gain.linearRampToValueAtTime(0.009, now + 0.02);
+                overtoneGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.21);
             }
+
+            bodyOsc.connect(bodyGain);
+            overtoneOsc.connect(overtoneGain);
+            bodyGain.connect(masterFilter);
+            overtoneGain.connect(masterFilter);
+
+            bodyOsc.start(now + 0.006);
+            overtoneOsc.start(now + 0.006);
+            bodyOsc.stop(now + 0.42);
+            overtoneOsc.stop(now + 0.38);
 
             setTimeout(() => {
                 try {
@@ -705,7 +752,7 @@ const Chatbot = ({ loggedInUser, setLoggedInUser, setShowAuthModal }) => {
                 } catch {
                     // Ignore audio context close error
                 }
-            }, 850);
+            }, 560);
         } catch {
             // Audio context not allowed or muted; fail silently
         }
