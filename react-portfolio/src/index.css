@@ -2732,13 +2732,23 @@ section {
     scroll-margin-top: 85px;
 }
 
-/* When chat is active on desktop/tablet, shift Hero cleanly into the empty left space so name & content never get cut off */
+/* Smoothly slide every section aside when Altis chat opens/closes */
+section:not(#hero),
+.stats-bar,
+footer {
+    transition: padding-right 0.52s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* When chat is active on desktop/tablet, shift Hero and all sections cleanly into the empty left space so content never gets covered */
 @media (min-width: 769px) and (max-width: 1024px) {
     .chatbot-window:not(.maximized) {
         width: min(375px, calc(100vw - 32px));
     }
 
-    body.altis-chat-active #hero {
+    body.altis-chat-active #hero,
+    body.altis-chat-active section:not(#hero),
+    body.altis-chat-active .stats-bar,
+    body.altis-chat-active footer {
         padding-right: 412px;
     }
 
@@ -2767,7 +2777,10 @@ section {
 }
 
 @media (min-width: 1025px) {
-    body.altis-chat-active #hero {
+    body.altis-chat-active #hero,
+    body.altis-chat-active section:not(#hero),
+    body.altis-chat-active .stats-bar,
+    body.altis-chat-active footer {
         padding-right: 468px;
     }
 
