@@ -515,7 +515,8 @@ const Chatbot = ({ loggedInUser, setLoggedInUser, setShowAuthModal }) => {
 
     const isMaxInfoVisible = isMaxHovered || isMaxHolding;
     const [isTransitioningMode, setIsTransitioningMode] = useState(null);
-    const [transitionOrigin, setTransitionOrigin] = useState({ x: null, y: null });
+    const [modeTransitionKey, setModeTransitionKey] = useState(0);
+    const modeTransitionTimeoutRef = useRef(null);
 
     // Fetch Deep Think quota when user changes or chat opens
     useEffect(() => {
@@ -635,68 +636,77 @@ const Chatbot = ({ loggedInUser, setLoggedInUser, setShowAuthModal }) => {
             }
             const now = ctx.currentTime;
 
+            // Gentle master lowpass to keep harmonics silky and glass-like
+            const masterFilter = ctx.createBiquadFilter();
+            masterFilter.type = 'lowpass';
+            masterFilter.frequency.setValueAtTime(toMax ? 1600 : 3200, now);
+            masterFilter.frequency.exponentialRampToValueAtTime(toMax ? 4200 : 1200, now + 0.52);
+            masterFilter.connect(ctx.destination);
+
+            const scheduleBellVoice = (freq, startOffset, duration, peakGain, detuneCents = 0) => {
+                const start = now + startOffset;
+                const osc = ctx.createOscillator();
+                const oscHarmonic = ctx.createOscillator();
+                const gain = ctx.createGain();
+
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(freq, start);
+                oscHarmonic.type = 'triangle';
+                oscHarmonic.frequency.setValueAtTime(freq * 2, start);
+                oscHarmonic.detune.setValueAtTime(detuneCents, start);
+
+                const harmonicGain = ctx.createGain();
+                harmonicGain.gain.setValueAtTime(0.18, start);
+
+                gain.gain.setValueAtTime(0.0001, start);
+                gain.gain.linearRampToValueAtTime(peakGain, start + 0.022);
+                gain.gain.exponentialRampToValueAtTime(0.0001, start + duration);
+
+                osc.connect(gain);
+                oscHarmonic.connect(harmonicGain);
+                harmonicGain.connect(gain);
+                gain.connect(masterFilter);
+
+                osc.start(start);
+                oscHarmonic.start(start);
+                osc.stop(start + duration + 0.02);
+                oscHarmonic.stop(start + duration + 0.02);
+            };
+
+            // Subtle warm liquid-glass swell synced to the 650ms border-light sweep
+            const padOsc = ctx.createOscillator();
+            const padGain = ctx.createGain();
+            padOsc.type = 'sine';
+            padOsc.frequency.setValueAtTime(toMax ? 293.66 : 392.0, now);
+            padOsc.frequency.exponentialRampToValueAtTime(toMax ? 440.0 : 261.63, now + 0.55);
+            padGain.gain.setValueAtTime(0.0001, now);
+            padGain.gain.linearRampToValueAtTime(0.024, now + 0.06);
+            padGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.64);
+            padOsc.connect(padGain);
+            padGain.connect(masterFilter);
+            padOsc.start(now);
+            padOsc.stop(now + 0.66);
+
             if (toMax) {
-                // HEAVY CYBER OVERDRIVE & NEURAL IGNITION SFX
-                // Layer 1: Sub-Bass Heavy Mechanical Thud
-                const subOsc = ctx.createOscillator();
-                const subGain = ctx.createGain();
-                subOsc.type = 'sine';
-                subOsc.frequency.setValueAtTime(125, now);
-                subOsc.frequency.exponentialRampToValueAtTime(36, now + 0.38);
-                subGain.gain.setValueAtTime(0.08, now);
-                subGain.gain.exponentialRampToValueAtTime(0.001, now + 0.42);
-                subOsc.connect(subGain);
-                subGain.connect(ctx.destination);
-                subOsc.start(now);
-                subOsc.stop(now + 0.44);
-
-                // Layer 2: Ascending High-Voltage Laser Warp Sweep
-                const sweepOsc = ctx.createOscillator();
-                const sweepGain = ctx.createGain();
-                const sweepFilter = ctx.createBiquadFilter();
-                sweepOsc.type = 'sawtooth';
-                sweepFilter.type = 'bandpass';
-                sweepFilter.Q.value = 3.2;
-                sweepFilter.frequency.setValueAtTime(320, now);
-                sweepFilter.frequency.exponentialRampToValueAtTime(2900, now + 0.32);
-                sweepOsc.frequency.setValueAtTime(140, now);
-                sweepOsc.frequency.exponentialRampToValueAtTime(950, now + 0.32);
-                sweepGain.gain.setValueAtTime(0.045, now);
-                sweepGain.gain.exponentialRampToValueAtTime(0.001, now + 0.44);
-                sweepOsc.connect(sweepFilter);
-                sweepFilter.connect(sweepGain);
-                sweepGain.connect(ctx.destination);
-                sweepOsc.start(now);
-                sweepOsc.stop(now + 0.46);
-
-                // Layer 3: Crystalline Hologram Chime Sparkle
-                const chimeOsc = ctx.createOscillator();
-                const chimeGain = ctx.createGain();
-                chimeOsc.type = 'triangle';
-                chimeOsc.frequency.setValueAtTime(1380, now + 0.08);
-                chimeOsc.frequency.exponentialRampToValueAtTime(2050, now + 0.28);
-                chimeGain.gain.setValueAtTime(0.001, now);
-                chimeGain.gain.linearRampToValueAtTime(0.045, now + 0.12);
-                chimeGain.gain.exponentialRampToValueAtTime(0.001, now + 0.52);
-                chimeOsc.connect(chimeGain);
-                chimeGain.connect(ctx.destination);
-                chimeOsc.start(now + 0.08);
-                chimeOsc.stop(now + 0.55);
+                // Pro -> MAX: Ascending crystalline glass triad (D5 -> A5 -> D6, ~650ms)
+                scheduleBellVoice(587.33, 0.0, 0.48, 0.032, 3);
+                scheduleBellVoice(880.0, 0.095, 0.50, 0.030, -4);
+                scheduleBellVoice(1174.66, 0.19, 0.46, 0.028, 5);
             } else {
-                // RETURN TO PRO: De-escalation Power-Down Whoosh
-                const downOsc = ctx.createOscillator();
-                const downGain = ctx.createGain();
-                downOsc.type = 'sine';
-                downOsc.frequency.setValueAtTime(520, now);
-                downOsc.frequency.exponentialRampToValueAtTime(110, now + 0.28);
-                downGain.gain.setValueAtTime(0.05, now);
-                downGain.gain.exponentialRampToValueAtTime(0.001, now + 0.32);
-                downOsc.connect(downGain);
-                downGain.connect(ctx.destination);
-                downOsc.start(now);
-                downOsc.stop(now + 0.35);
+                // MAX -> Pro: Descending calm crystal resolution (C6 -> G5 -> C5, ~650ms)
+                scheduleBellVoice(1046.5, 0.0, 0.42, 0.028, -3);
+                scheduleBellVoice(783.99, 0.095, 0.48, 0.028, 4);
+                scheduleBellVoice(523.25, 0.19, 0.46, 0.030, -2);
             }
-        } catch (e) {
+
+            setTimeout(() => {
+                try {
+                    if (ctx.state !== 'closed') ctx.close();
+                } catch {
+                    // Ignore audio context close error
+                }
+            }, 850);
+        } catch {
             // Audio context not allowed or muted; fail silently
         }
     };
@@ -728,29 +738,25 @@ const Chatbot = ({ loggedInUser, setLoggedInUser, setShowAuthModal }) => {
             }
         }
 
-        if (typeof document !== 'undefined') {
-            const maxBtn = document.querySelector('.altis-max-btn');
-            const winEl = chatbotWindowRef.current;
-            if (maxBtn && winEl) {
-                const btnRect = maxBtn.getBoundingClientRect();
-                const winRect = winEl.getBoundingClientRect();
-                setTransitionOrigin({
-                    x: Math.round((btnRect.left + btnRect.width / 2) - winRect.left),
-                    y: Math.round((btnRect.top + btnRect.height / 2) - winRect.top)
-                });
-            }
-        }
-
         const nextState = !isDeepThinkActive;
+        if (modeTransitionTimeoutRef.current) {
+            clearTimeout(modeTransitionTimeoutRef.current);
+        }
         setIsDeepThinkActive(nextState);
+        setModeTransitionKey(prev => prev + 1);
         setIsTransitioningMode(nextState ? 'to-max' : 'to-pro');
         playModeSwitchSound(nextState);
         if (typeof navigator !== 'undefined' && navigator.vibrate) {
-            try { navigator.vibrate(nextState ? [35, 45, 80] : [25, 30]); } catch (e) {}
+            try {
+                navigator.vibrate(nextState ? [16, 24, 18] : [14]);
+            } catch {
+                // Vibration not permitted
+            }
         }
-        setTimeout(() => {
+        modeTransitionTimeoutRef.current = setTimeout(() => {
             setIsTransitioningMode(null);
-        }, 850);
+            modeTransitionTimeoutRef.current = null;
+        }, 680);
     };
 
     const handleMaxTouchStart = (e) => {
@@ -855,6 +861,9 @@ const Chatbot = ({ loggedInUser, setLoggedInUser, setShowAuthModal }) => {
             }
             if (verificationTimerRef.current) {
                 clearInterval(verificationTimerRef.current);
+            }
+            if (modeTransitionTimeoutRef.current) {
+                clearTimeout(modeTransitionTimeoutRef.current);
             }
             stopWordTicker();
         };
@@ -1900,20 +1909,16 @@ const Chatbot = ({ loggedInUser, setLoggedInUser, setShowAuthModal }) => {
                     className={`chatbot-window ${!bg3dPaused ? 'bg-rendering-active' : ''} ${isClosing ? 'phase-closing' : (isOpening ? 'phase-opening' : 'phase-opened')} ${isMaximized ? 'maximized' : ''} ${sizeTransition === 'maximizing' ? 'phase-maximizing' : ''} ${sizeTransition === 'restoring' ? 'phase-restoring' : ''} ${isDeepThinkActive ? 'max-mode-active' : ''} ${isTransitioningMode ? `mode-transition-active mode-transition-${isTransitioningMode}` : ''}`}
                     style={getContainerStyle()}
                 >
-                    {/* Heavy Neural Shockwave Transition FX Overlay */}
+                    {/* Minimal Liquid Glass Mode Switch Overlay */}
                     {isTransitioningMode && (
                         <div
+                            key={modeTransitionKey}
                             className={`altis-mode-transition-overlay ${isTransitioningMode}`}
-                            style={{
-                                '--blast-cx': transitionOrigin.x !== null ? `${transitionOrigin.x}px` : 'calc(100% - 86px)',
-                                '--blast-cy': transitionOrigin.y !== null ? `${transitionOrigin.y}px` : 'calc(100% - 27px)',
-                            }}
                             aria-hidden="true"
                         >
-                            <div className="warp-blast-ring" />
-                            <div className="warp-aurora-sweep" />
-                            <div className="warp-laser-crosshair" />
-                            <div className="warp-vignette-pulse" />
+                            <div className="liquid-glass-sweep" />
+                            <div className="liquid-border-glow" />
+                            <div className="liquid-border-tracer" />
                         </div>
                     )}
 
